@@ -34,19 +34,23 @@ async function computeDistinctChapters(): Promise<CachedChapter[]> {
   
   const fetchSubjectRows = async (subj: string) => {
     const pageSize = 1000;
-    const { count } = await supabaseServerClient
-      .from('question_bank')
-      .select('*', { count: 'exact', head: true })
+    const { count, error: countError } = await supabaseServerClient
+      .from('public_question_bank')
+      .select('id', { count: 'exact', head: true })
       .ilike('subject', `%${subj}%`);
-    const pages = Math.ceil((count || 1000) / pageSize);
+    if (countError) throw new Error(`Could not count ${subj} questions: ${countError.message}`);
+    const pages = Math.ceil((count || 0) / pageSize);
+    if (pages === 0) return [];
     const promises = Array.from({ length: pages }, (_, i) =>
       supabaseServerClient
-        .from('question_bank')
+        .from('public_question_bank')
         .select('chapter_slug, chapter_name, subject')
         .ilike('subject', `%${subj}%`)
         .range(i * pageSize, (i + 1) * pageSize - 1)
     );
     const res = await Promise.all(promises);
+    const failed = res.find((result) => result.error);
+    if (failed?.error) throw new Error(`Could not load ${subj} chapter rows: ${failed.error.message}`);
     return res.flatMap(r => r.data || []);
   };
 

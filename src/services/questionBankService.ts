@@ -14,8 +14,7 @@ import {
   QuestionBankImageItem,
   QuestionBankRecord,
   QuestionCBTStatus,
-  QuestionOptionRecord,
-  Subject
+  QuestionOptionRecord
 } from '../types';
 import {
   resolveQuestionImage,
@@ -31,60 +30,122 @@ export { resolveQuestionImage, resolveQuestionImageUrl, getCachedSignedUrl };
 const STORAGE_KEY_TEST_HISTORY = 'cbt_test_history_v2';
 
 /**
- * Merges question_bank.images with question_images records so that every image object
- * contains storage_bucket, storage_path, is_available, source_original_url, and question_code.
+ * Convert the safe public_question_bank options object into the option records
+ * used by the existing renderers. The view intentionally returns no answer key.
+ */
+function normalizeQuestionOptions(value: unknown, questionId: string): QuestionOptionRecord[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((option: any, index: number) => ({
+        ...option,
+        question_id: option.question_id || questionId,
+        option_key: String(option.option_key || String.fromCharCode(65 + index)),
+        option_text: String(option.option_text ?? option.option_html ?? ''),
+        option_html: option.option_html || null,
+        sort_order: option.sort_order ?? index
+      }))
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.option_key.localeCompare(b.option_key));
+  }
+
+  if (!value || typeof value !== 'object') return [];
+
+  return Object.entries(value as Record<string, unknown>)
+    .map(([key, rawValue], index) => {
+      const rendered = typeof rawValue === 'string' ? rawValue : String(rawValue ?? '');
+      const plainText = rendered
+        .replace(/<br\s*\/?\s*>/gi, ' ')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;/gi, "'")
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      return {
+        question_id: questionId,
+        option_key: key,
+        option_text: plainText || rendered,
+        option_html: /<[^>]+>/.test(rendered) ? rendered : null,
+        sort_order: index
+      } as QuestionOptionRecord;
+    })
+    .sort((a, b) => a.option_key.localeCompare(b.option_key));
+}
+
+/**
+ * Merges legacy inline image data with the safe visual_assets projection supplied
+ * by public_question_bank. Raw question_images relationship embeds are not used.
  */
 export function mergeQuestionImages(row: any): QuestionBankImageItem[] {
-  const qImages: any[] = row.question_images || [];
+  const safeAssets: any[] = Array.isArray(row.visual_assets) ? row.visual_assets : [];
   const rawImages: any[] = Array.isArray(row.images)
     ? row.images
     : row.images
-    ? [row.images]
-    : [];
+      ? [row.images]
+      : [];
 
   const result: QuestionBankImageItem[] = [];
+  const usedAssetIds = new Set<string>();
 
-  if (rawImages.length > 0) {
-    for (let i = 0; i < rawImages.length; i++) {
-      const raw = typeof rawImages[i] === 'string' ? { url: rawImages[i] } : rawImages[i];
-      // Match with question_images entry by source_original_url or source_local_path
-      const match =
-        qImages.find(
-          (qi) =>
-            (raw.original_url && qi.source_original_url === raw.original_url) ||
-            (raw.local_path && qi.source_local_path === raw.local_path)
-        ) || qImages[i];
+  for (let index = 0; index < rawImages.length; index++) {
+    const raw = typeof rawImages[index] === 'string' ? { url: rawImages[index] } : rawImages[index];
+    const match = safeAssets.find((asset) =>
+      (raw.id && asset.id === raw.id) ||
+      (raw.storage_path && asset.storage_path === raw.storage_path) ||
+      (raw.local_path && asset.storage_path?.endsWith(String(raw.local_path).split('/').pop() || '')) ||
+      (raw.original_url && asset.storage_path?.endsWith(String(raw.original_url).split('/').pop() || ''))
+    );
 
-      result.push({
-        ...raw,
-        question_code: row.question_code,
-        storage_bucket: match?.storage_bucket || 'neet-source-pdfs',
-        storage_path: match?.storage_path,
-        is_available: match?.is_available ?? Boolean(match?.storage_path),
-        source_original_url: match?.source_original_url || raw.original_url,
-        source_local_path: match?.source_local_path || raw.local_path
-      });
-    }
-  } else if (qImages.length > 0) {
-    for (const qi of qImages) {
-      result.push({
-        question_code: row.question_code,
-        storage_bucket: qi.storage_bucket || 'neet-source-pdfs',
-        storage_path: qi.storage_path,
-        is_available: qi.is_available ?? true,
-        source_original_url: qi.source_original_url,
-        source_local_path: qi.source_local_path,
-        original_url: qi.source_original_url,
-        local_path: qi.source_local_path
-      });
-    }
+    if (match?.id) usedAssetIds.add(match.id);
+    result.push({
+      ...raw,
+      ...(match || {}),
+      question_code: row.question_code,
+      storage_bucket: match?.storage_bucket || raw.storage_bucket || 'neet-source-pdfs',
+      storage_path: match?.storage_path || raw.storage_path,
+      is_available: match?.is_available ?? raw.is_available ?? Boolean(match?.storage_path || raw.storage_path),
+      source_original_url: raw.source_original_url || raw.original_url,
+      source_local_path: raw.source_local_path || raw.local_path
+    });
+  }
+
+  for (const asset of safeAssets) {
+    if (asset.id && usedAssetIds.has(asset.id)) continue;
+    result.push({
+      ...asset,
+      question_code: row.question_code,
+      storage_bucket: asset.storage_bucket || 'neet-source-pdfs',
+      storage_path: asset.storage_path,
+      is_available: asset.is_available ?? true
+    });
   }
 
   return result;
 }
 
+function normalizePublicQuestionRow(row: any): QuestionBankRecord {
+  const rawChapterName = row.chapter_name || row.chapter_slug || 'General';
+  const rawDifficulty = String(row.difficulty || 'medium').toLowerCase();
+  const difficulty: QuestionBankRecord['difficulty'] = rawDifficulty === 'easy'
+    ? 'Easy'
+    : rawDifficulty === 'hard'
+      ? 'Hard'
+      : 'Medium';
+
+  return {
+    ...row,
+    difficulty,
+    chapter_name: formatChapterDisplayName(rawChapterName, row.chapter_slug, row.subject),
+    images: mergeQuestionImages(row),
+    options: normalizeQuestionOptions(row.options, row.id)
+  } as QuestionBankRecord;
+}
+
 /**
- * Fetch paginated questions from public.question_bank with joined options
+ * Fetch paginated questions from the safe public_question_bank view.
  */
 export async function fetchQuestionBankList(params: QuestionBankFilterParams): Promise<{
   questions: QuestionBankRecord[];
@@ -98,68 +159,48 @@ export async function fetchQuestionBankList(params: QuestionBankFilterParams): P
   const to = from + pageSize - 1;
 
   let query = supabase
-    .from('question_bank')
-    .select('*, options:question_options(*), question_images(*)', { count: 'exact' });
+    .from('public_question_bank')
+    .select(
+      'id, question_code, exam_source, subject, chapter_slug, chapter_name, year, paper_slug, source_question_id, source_name, source_url, question_type, difficulty, question_text, question_html, options, images, visual_assets, difficulty_source, answer_format, created_at, updated_at',
+      { count: 'exact' }
+    );
 
-  // Filter by Exam Source (e.g. NEET, JEE Main)
   if (params.exam_source && params.exam_source !== 'All') {
-    query = query.ilike('exam_source', `%${params.exam_source}%`);
+    const examFilter = params.exam_source.replace(/\s+/g, '_');
+    query = query.ilike('exam_source', `%${examFilter}%`);
   }
-
-  // Filter by Subject
   if (params.subject && params.subject !== 'All') {
-    query = query.ilike('subject', `%${params.subject}%`);
+    if (params.subject.toLowerCase() === 'biology') {
+      query = query.in('subject', ['BOTANY', 'ZOOLOGY']);
+    } else {
+      query = query.ilike('subject', `%${params.subject}%`);
+    }
   }
-
-  // Filter by Chapter
   if (params.chapter_slug && params.chapter_slug !== 'All') {
     query = query.eq('chapter_slug', params.chapter_slug);
   } else if (params.chapter_name && params.chapter_name !== 'All') {
     query = query.eq('chapter_name', params.chapter_name);
   }
-
-  // Filter by Year
-  if (params.year && params.year !== 'All') {
-    query = query.eq('year', Number(params.year));
-  }
-
-  // Filter by Difficulty
-  if (params.difficulty && params.difficulty !== 'All') {
-    query = query.eq('difficulty', params.difficulty);
-  }
-
-  // Search by question_code or question_text
+  if (params.year && params.year !== 'All') query = query.eq('year', Number(params.year));
+  if (params.difficulty && params.difficulty !== 'All') query = query.ilike('difficulty', params.difficulty);
   if (params.search && params.search.trim()) {
-    const term = params.search.trim();
+    const term = params.search.trim().replace(/[,%()]/g, ' ');
     query = query.or(`question_code.ilike.%${term}%,question_text.ilike.%${term}%`);
   }
 
-  // Order latest first
   query = query.order('created_at', { ascending: false }).range(from, to);
-
   const { data, count, error } = await query;
 
   if (error) {
     console.error('[Question Bank] Fetch error:', error);
+    if (error.code === '42501') {
+      throw new Error('The safe Question Library view is not accessible to this session. Do not grant access to the protected question_bank table; verify the public_question_bank view permissions instead.');
+    }
     throw new Error(`Failed to query question bank: ${error.message}`);
   }
 
-  // Normalize options order (A, B, C, D) and merge question_images metadata
-  const normalized: QuestionBankRecord[] = (data || []).map((row: any) => {
-    const rawOptions: QuestionOptionRecord[] = row.options || [];
-    rawOptions.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.option_key.localeCompare(b.option_key));
-    const mergedImages = mergeQuestionImages(row);
-    const rawChapterName = row.chapter_name || row.chapter_slug || 'General';
-    return {
-      ...row,
-      chapter_name: formatChapterDisplayName(rawChapterName, row.chapter_slug, row.subject),
-      images: mergedImages,
-      options: rawOptions
-    };
-  });
-
   return {
-    questions: normalized,
+    questions: (data || []).map(normalizePublicQuestionRow),
     totalCount: count || 0,
     page,
     pageSize
@@ -167,41 +208,24 @@ export async function fetchQuestionBankList(params: QuestionBankFilterParams): P
 }
 
 /**
- * Fetch a single question by ID or Question Code with its options
+ * Fetch one question by UUID or question code from the safe public view.
  */
 export async function fetchQuestionById(idOrCode: string): Promise<QuestionBankRecord | null> {
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idOrCode);
-
   let query = supabase
-    .from('question_bank')
-    .select('*, options:question_options(*), question_images(*)');
+    .from('public_question_bank')
+    .select('id, question_code, exam_source, subject, chapter_slug, chapter_name, year, paper_slug, source_question_id, source_name, source_url, question_type, difficulty, question_text, question_html, options, images, visual_assets, difficulty_source, answer_format, created_at, updated_at');
 
-  if (isUuid) {
-    query = query.eq('id', idOrCode);
-  } else {
-    query = query.eq('question_code', idOrCode);
-  }
-
+  query = isUuid ? query.eq('id', idOrCode) : query.eq('question_code', idOrCode);
   const { data, error } = await query.maybeSingle();
-
   if (error) {
     console.error(`[Question Bank] Error fetching question ${idOrCode}:`, error);
+    if (error.code === '42501') {
+      throw new Error('The safe Question Library view is not accessible to this session. Do not grant access to the protected question_bank table; verify the public_question_bank view permissions instead.');
+    }
     throw new Error(`Could not retrieve question: ${error.message}`);
   }
-
-  if (!data) return null;
-
-  const rawOptions: QuestionOptionRecord[] = data.options || [];
-  rawOptions.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.option_key.localeCompare(b.option_key));
-  const mergedImages = mergeQuestionImages(data);
-  const rawChapterName = data.chapter_name || data.chapter_slug || 'General';
-
-  return {
-    ...data,
-    chapter_name: formatChapterDisplayName(rawChapterName, data.chapter_slug, data.subject),
-    images: mergedImages,
-    options: rawOptions
-  };
+  return data ? normalizePublicQuestionRow(data) : null;
 }
 
 /**
@@ -293,19 +317,23 @@ async function fetchChaptersFromSupabaseDirect(): Promise<DistinctChapterItem[]>
   const subjects = ['PHYSICS', 'CHEMISTRY', 'BOTANY', 'ZOOLOGY'];
   const fetchSubjectRows = async (subj: string) => {
     const pageSize = 1000;
-    const { count } = await supabase
-      .from('question_bank')
-      .select('*', { count: 'exact', head: true })
+    const { count, error: countError } = await supabase
+      .from('public_question_bank')
+      .select('id', { count: 'exact', head: true })
       .ilike('subject', `%${subj}%`);
-    const pages = Math.ceil((count || 1000) / pageSize);
+    if (countError) throw new Error(`Could not count ${subj} questions: ${countError.message}`);
+    const pages = Math.ceil((count || 0) / pageSize);
+    if (pages === 0) return [];
     const promises = Array.from({ length: pages }, (_, i) =>
       supabase
-        .from('question_bank')
+        .from('public_question_bank')
         .select('chapter_slug, chapter_name, subject')
         .ilike('subject', `%${subj}%`)
         .range(i * pageSize, (i + 1) * pageSize - 1)
     );
     const res = await Promise.all(promises);
+    const failed = res.find((result) => result.error);
+    if (failed?.error) throw new Error(`Could not load ${subj} chapter rows: ${failed.error.message}`);
     return res.flatMap(r => r.data || []);
   };
 
@@ -408,7 +436,7 @@ export async function fetchDistinctChapters(subject?: string): Promise<DistinctC
  */
 export async function fetchDistinctYears(): Promise<number[]> {
   const { data, error } = await supabase
-    .from('question_bank')
+    .from('public_question_bank')
     .select('year')
     .not('year', 'is', null)
     .limit(2000);
@@ -435,7 +463,7 @@ export async function fetchDistinctYears(): Promise<number[]> {
  */
 export async function fetchDistinctExams(): Promise<string[]> {
   const { data, error } = await supabase
-    .from('question_bank')
+    .from('public_question_bank')
     .select('exam_source')
     .not('exam_source', 'is', null)
     .limit(2000);
@@ -446,9 +474,9 @@ export async function fetchDistinctExams(): Promise<string[]> {
 
   const examsSet = new Set<string>();
   for (const row of data) {
-    if (row.exam_source && row.exam_source.trim()) {
-      examsSet.add(row.exam_source.trim());
-    }
+    if (!row.exam_source || !row.exam_source.trim()) continue;
+    const source = row.exam_source.trim();
+    examsSet.add(source.toUpperCase() === 'JEE_MAIN' ? 'JEE Main' : source.toUpperCase());
   }
 
   if (!examsSet.has('NEET')) examsSet.add('NEET');
@@ -467,18 +495,32 @@ export async function fetchDashboardStats(): Promise<{
   totalChapters: number;
   questionsBySubject: Record<string, number>;
 }> {
-  const chapters = await fetchDistinctChapters();
+  const [chapters, total, neet, jee, physics, chemistry, botany, zoology] = await Promise.all([
+    fetchDistinctChapters(),
+    supabase.from('public_question_bank').select('id', { count: 'exact', head: true }),
+    supabase.from('public_question_bank').select('id', { count: 'exact', head: true }).eq('exam_source', 'NEET'),
+    supabase.from('public_question_bank').select('id', { count: 'exact', head: true }).eq('exam_source', 'JEE_MAIN'),
+    supabase.from('public_question_bank').select('id', { count: 'exact', head: true }).eq('subject', 'PHYSICS'),
+    supabase.from('public_question_bank').select('id', { count: 'exact', head: true }).eq('subject', 'CHEMISTRY'),
+    supabase.from('public_question_bank').select('id', { count: 'exact', head: true }).eq('subject', 'BOTANY'),
+    supabase.from('public_question_bank').select('id', { count: 'exact', head: true }).eq('subject', 'ZOOLOGY')
+  ]);
+
+  const countOrZero = (result: { count: number | null; error: any }) => {
+    if (result.error) console.warn('[Question Bank] Dashboard count query failed:', result.error.message);
+    return result.count || 0;
+  };
 
   return {
-    totalQuestions: 15815,
-    neetQuestions: 12450,
-    jeeMainQuestions: 3365,
-    totalChapters: chapters.length || 92,
+    totalQuestions: countOrZero(total),
+    neetQuestions: countOrZero(neet),
+    jeeMainQuestions: countOrZero(jee),
+    totalChapters: chapters.length,
     questionsBySubject: {
-      PHYSICS: 6891,
-      CHEMISTRY: 6039,
-      BOTANY: 1321,
-      ZOOLOGY: 1564
+      PHYSICS: countOrZero(physics),
+      CHEMISTRY: countOrZero(chemistry),
+      BOTANY: countOrZero(botany),
+      ZOOLOGY: countOrZero(zoology)
     }
   };
 }
@@ -487,416 +529,109 @@ export type QuestionBankOverview = Awaited<ReturnType<typeof fetchDashboardStats
 export const fetchQuestionBankOverview = fetchDashboardStats;
 
 /**
- * STRICT DIFFICULTY RULE ENGINE
- * 
- * For NEET Easy:
- * Use NEET questions classified as easy.
- * 
- * For NEET Medium:
- * Use NEET questions classified as medium.
- * 
- * For NEET Hard:
- * Use NEET hard questions PLUS JEE Main Physics/Chemistry questions!
- * JEE Main questions should therefore naturally enter the hard pool.
- * 
- * Do NOT mix JEE Main into easy/medium NEET tests.
- * Do not hardcode chapter names. Use chapter_slug/chapter_name from Supabase.
+ * Generate a user-owned CBT session through a SECURITY DEFINER RPC.
+ * The browser receives sanitized question content only; answer keys stay in PostgreSQL.
  */
 export async function generateCbtTestSession(config: CbtTestConfig): Promise<CbtTestSession> {
-  const targetCount = config.questionCount || 20;
-
-  // Normalize inputs strictly to NEET or JEE Main
-  const exam: 'NEET' | 'JEE Main' = config.exam === 'JEE Main' ? 'JEE Main' : 'NEET';
-  const difficulty = (config.difficulty || 'Medium').toLowerCase();
+  const exam = config.exam === 'JEE Main' ? 'JEE_MAIN' : 'NEET';
   const subject = config.subject || 'All';
   const selectedChapters = config.selectedChapters || [];
-  const isFullSyllabus = config.mode === 'full_syllabus' || selectedChapters.length === 0;
+  const { data, error } = await supabase.rpc('create_cbt_test_session', {
+    p_title: config.title || `${config.exam} CBT Exam`,
+    p_exam_source: exam,
+    p_subject: subject,
+    p_difficulty: config.difficulty || 'Medium',
+    p_chapter_slugs: config.mode === 'full_syllabus' ? [] : selectedChapters,
+    p_question_count: Math.max(1, config.questionCount || 20),
+    p_duration_minutes: Math.max(1, config.durationMinutes || config.questionCount || 20),
+    p_mode: config.mode || 'full_syllabus'
+  });
 
-  const isNeetHard = exam === 'NEET' && difficulty === 'hard';
+  if (error) {
+    console.error('[CBT Generator] Secure generation RPC failed:', error);
+    throw new Error(`Could not generate CBT test: ${error.message}`);
+  }
+  if (!data?.testId || !Array.isArray(data.questions) || data.questions.length === 0) {
+    throw new Error('The question bank did not return any questions for these test settings. Try a different difficulty, subject or chapter selection.');
+  }
 
-  console.log(
-    `[CBT Assembly] Starting test assembly: Exam=${exam}, Subject=${subject}, Difficulty=${difficulty}, Chapters=${
-      selectedChapters.length > 0 ? selectedChapters.join(', ') : 'ALL_CHAPTERS'
-    }, TargetCount=${targetCount}`
-  );
-
-  const queryPromises: Promise<{ data: any; error: any }>[] = [];
-
-  if (exam === 'NEET' && subject === 'All') {
-    // 1. Parallel balanced queries for all 4 NEET sub-disciplines
-    const targetPerSubject = Math.floor(targetCount / 4);
-    const remainder = targetCount % 4;
-
-    const subjectsToFetch = [
-      { name: 'PHYSICS', count: targetPerSubject },
-      { name: 'CHEMISTRY', count: targetPerSubject },
-      { name: 'BOTANY', count: targetPerSubject },
-      { name: 'ZOOLOGY', count: targetPerSubject + remainder }
-    ];
-
-    const subjectPools: Record<string, QuestionBankRecord[]> = {
-      PHYSICS: [],
-      CHEMISTRY: [],
-      BOTANY: [],
-      ZOOLOGY: []
-    };
-
-    const fetchPromises = subjectsToFetch.map(async ({ name }) => {
-      let q = supabase
-        .from('question_bank')
-        .select('*, options:question_options(*), question_images(*)')
-        .ilike('subject', `%${name}%`);
-
-      if (isNeetHard && (name === 'PHYSICS' || name === 'CHEMISTRY')) {
-        q = q.or('exam_source.ilike.%NEET%,exam_source.ilike.%JEE%');
-      } else {
-        q = q.ilike('exam_source', '%NEET%');
-      }
-
-      if (difficulty) {
-        q = q.ilike('difficulty', difficulty);
-      }
-      if (!isFullSyllabus) {
-        q = q.in('chapter_slug', selectedChapters);
-      }
-
-      const { data, error } = await q.limit(200);
-      if (error) {
-        console.error(`[CBT Generator] Query error for ${name}:`, error);
-        return;
-      }
-
-      const rows = data || [];
-      const records: QuestionBankRecord[] = [];
-      for (const row of rows) {
-        const rawOptions: QuestionOptionRecord[] = row.options || [];
-        rawOptions.sort(
-          (a, b) =>
-            (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.option_key.localeCompare(b.option_key)
-        );
-        const mergedImages = mergeQuestionImages(row);
-        records.push({
-          ...row,
-          images: mergedImages,
-          options: rawOptions
-        });
-      }
-
-      // Shuffle individual subject records
-      for (let i = records.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [records[i], records[j]] = [records[j], records[i]];
-      }
-
-      subjectPools[name] = records;
-    });
-
-    await Promise.all(fetchPromises);
-
-    // Pick target count from each subject and order canonically
-    const selectedRecords: QuestionBankRecord[] = [];
-    for (const { name, count } of subjectsToFetch) {
-      const pool = subjectPools[name] || [];
-      const picked = pool.slice(0, Math.min(count, pool.length));
-      selectedRecords.push(...picked);
-    }
-
-    if (selectedRecords.length === 0) {
-      throw new Error(`No questions found in the question bank for Exam: ${exam}, Difficulty: ${config.difficulty}.`);
-    }
-
-    // Pre-resolve signed URLs for initial questions immediately, and remaining in background
-    const initialBatch = selectedRecords.slice(0, 5);
-    const backgroundBatch = selectedRecords.slice(5);
-
-    const resolveItemImages = async (records: QuestionBankRecord[]) => {
-      const promises: Promise<void>[] = [];
-      for (const q of records) {
-        if (Array.isArray(q.images)) {
-          for (const img of q.images) {
-            if (img.storage_path && img.is_available !== false) {
-              promises.push(
-                (async () => {
-                  try {
-                    const res = await resolveQuestionImage(img, q.question_code);
-                    if (res.url) {
-                      img.url = res.url;
-                    }
-                  } catch {
-                    // runtime QuestionImage handles fallback
-                  }
-                })()
-              );
-            }
+  const records = (data.questions as any[]).map(normalizePublicQuestionRow);
+  const resolveItemImages = async (items: QuestionBankRecord[]) => {
+    const tasks: Promise<void>[] = [];
+    for (const question of items) {
+      for (const image of question.images || []) {
+        if (!image.storage_path || image.is_available === false) continue;
+        tasks.push((async () => {
+          try {
+            const resolved = await resolveQuestionImage(image, question.question_code);
+            if (resolved.url) image.url = resolved.url;
+          } catch {
+            // QuestionImage shows its normal fallback if signing fails.
           }
-        }
-      }
-      if (promises.length > 0) {
-        await Promise.all(promises);
-      }
-    };
-
-    // Await initial questions for immediate visual display
-    await resolveItemImages(initialBatch);
-
-    // Warm up the rest concurrently in background
-    if (backgroundBatch.length > 0) {
-      resolveItemImages(backgroundBatch).catch(() => {});
-    }
-
-    // Map to CbtActiveQuestion (stripping correct answer from active test view)
-    const activeQuestions: CbtActiveQuestion[] = selectedRecords.map((q) => {
-      const optionsMap: Record<string, string> = { A: '', B: '', C: '', D: '' };
-      const optionsHtmlMap: Record<string, string | null> = { A: null, B: null, C: null, D: null };
-
-      if (q.options && q.options.length > 0) {
-        for (const opt of q.options) {
-          optionsMap[opt.option_key] = opt.option_text;
-          optionsHtmlMap[opt.option_key] = opt.option_html || null;
-        }
-      }
-
-      return {
-        id: q.id,
-        question_code: q.question_code,
-        exam_source: q.exam_source,
-        subject: q.subject,
-        chapter_name: formatChapterDisplayName(q.chapter_name || q.chapter_slug, q.chapter_slug, q.subject),
-        chapter_slug: q.chapter_slug,
-        year: q.year,
-        paper_slug: q.paper_slug,
-        difficulty: q.difficulty,
-        question_type: q.question_type || 'single',
-        question_text: q.question_text,
-        question_html: q.question_html,
-        images: q.images,
-        options: optionsMap as any,
-        optionsHtml: optionsHtmlMap as any
-      };
-    });
-
-    // Build initial response and status maps
-    const userResponses: Record<string, string | null> = {};
-    const questionStatuses: Record<string, QuestionCBTStatus> = {};
-    const timeSpentPerQuestion: Record<string, number> = {};
-
-    activeQuestions.forEach((q, idx) => {
-      userResponses[q.id] = null;
-      questionStatuses[q.id] = idx === 0 ? 'NOT_ANSWERED' : 'NOT_VISITED';
-      timeSpentPerQuestion[q.id] = 0;
-    });
-
-    const session: CbtTestSession = {
-      id: `test_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
-      title: config.title || `${config.exam} CBT Exam (${config.difficulty} - ${activeQuestions.length} Questions)`,
-      exam: config.exam,
-      subject: config.subject,
-      difficulty: config.difficulty,
-      mode: config.mode,
-      questions: activeQuestions,
-      durationMinutes: config.durationMinutes || Math.max(10, activeQuestions.length),
-      startedAt: Date.now(),
-      userResponses,
-      questionStatuses,
-      timeSpentPerQuestion,
-      isSubmitted: false
-    };
-
-    // Cache secret answer key securely in sessionStorage
-    const secretKeyMap: Record<string, { correct_option: string; solution_text?: string | null; solution_html?: string | null }> = {};
-    selectedRecords.forEach((r) => {
-      secretKeyMap[r.id] = {
-        correct_option: (r.correct_option || 'A').toUpperCase().trim(),
-        solution_text: r.solution_text,
-        solution_html: r.solution_html
-      };
-    });
-    if (typeof window !== 'undefined') {
-      try {
-        sessionStorage.setItem(`cbt_keys_${session.id}`, JSON.stringify(secretKeyMap));
-      } catch (e) {
-        console.warn('Could not cache session answers in sessionStorage', e);
+        })());
       }
     }
-
-    return session;
-  }
-
-  const results = await Promise.all(queryPromises);
-
-  const poolMap = new Map<string, QuestionBankRecord>();
-  let totalRetrieved = 0;
-
-  for (let i = 0; i < results.length; i++) {
-    const { data, error } = results[i];
-    if (error) {
-      console.error(`[CBT Generator] Pool ${i + 1} query error:`, error);
-      throw new Error(`Database query failed for question pool ${i + 1}: ${error.message}`);
-    }
-
-    const rows = data || [];
-    totalRetrieved += rows.length;
-    console.log(`[CBT Generator] Pool ${i + 1} returned ${rows.length} questions.`);
-
-    for (const row of rows) {
-      if (!poolMap.has(row.id)) {
-        const rawOptions: QuestionOptionRecord[] = row.options || [];
-        rawOptions.sort(
-          (a, b) =>
-            (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.option_key.localeCompare(b.option_key)
-        );
-        const mergedImages = mergeQuestionImages(row);
-        poolMap.set(row.id, {
-          ...row,
-          images: mergedImages,
-          options: rawOptions
-        });
-      }
-    }
-  }
-
-  const pool = Array.from(poolMap.values());
-  console.log(`[CBT Generator] Assembled distinct question pool: ${pool.length} total questions.`);
-
-  if (pool.length === 0) {
-    console.warn(
-      `[CBT Generator] Zero questions found. Query summary: Exam=${exam}, Subject=${subject}, Difficulty=${difficulty}, Chapters=${
-        selectedChapters.join(', ') || 'ALL'
-      }`
-    );
-    throw new Error(
-      `No questions found in the question bank for Exam: ${exam}, Subject: ${config.subject}, Difficulty: ${config.difficulty}${
-        selectedChapters.length > 0 ? `, Chapter(s): ${selectedChapters.join(', ')}` : ''
-      }. (Searched database pools based on exam & difficulty rules).`
-    );
-  }
-
-  // Fisher-Yates shuffle
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-
-  // Select exact count (or up to pool length)
-  const selectedRecords = pool.slice(0, Math.min(targetCount, pool.length));
-
-  // Pre-resolve signed URLs for initial questions immediately, and remaining in background
-  const initialBatch = selectedRecords.slice(0, 5);
-  const backgroundBatch = selectedRecords.slice(5);
-
-  const resolveItemImages = async (records: QuestionBankRecord[]) => {
-    const promises: Promise<void>[] = [];
-    for (const q of records) {
-      if (Array.isArray(q.images)) {
-        for (const img of q.images) {
-          if (img.storage_path && img.is_available !== false) {
-            promises.push(
-              (async () => {
-                try {
-                  const res = await resolveQuestionImage(img, q.question_code);
-                  if (res.url) {
-                    img.url = res.url;
-                  }
-                } catch {
-                  // runtime QuestionImage handles fallback
-                }
-              })()
-            );
-          }
-        }
-      }
-    }
-    if (promises.length > 0) {
-      await Promise.all(promises);
-    }
+    await Promise.all(tasks);
   };
 
-  await resolveItemImages(initialBatch);
-  if (backgroundBatch.length > 0) {
-    resolveItemImages(backgroundBatch).catch(() => {});
-  }
+  await resolveItemImages(records.slice(0, 5));
+  if (records.length > 5) resolveItemImages(records.slice(5)).catch(() => {});
 
-  // Map to CbtActiveQuestion (stripping correct answer from active test view)
-  const activeQuestions: CbtActiveQuestion[] = selectedRecords.map((q) => {
-    const optionsMap: Record<string, string> = { A: '', B: '', C: '', D: '' };
-    const optionsHtmlMap: Record<string, string | null> = { A: null, B: null, C: null, D: null };
-
-    if (q.options && q.options.length > 0) {
-      for (const opt of q.options) {
-        optionsMap[opt.option_key] = opt.option_text;
-        optionsHtmlMap[opt.option_key] = opt.option_html || null;
-      }
+  const questions: CbtActiveQuestion[] = records.map((question) => {
+    const options: Record<string, string> = {};
+    const optionsHtml: Record<string, string | null> = {};
+    for (const option of question.options || []) {
+      options[option.option_key] = option.option_text || '';
+      optionsHtml[option.option_key] = option.option_html || null;
     }
-
     return {
-      id: q.id,
-      question_code: q.question_code,
-      exam_source: q.exam_source,
-      subject: q.subject,
-      chapter_name: formatChapterDisplayName(q.chapter_name || q.chapter_slug, q.chapter_slug, q.subject),
-      chapter_slug: q.chapter_slug,
-      year: q.year,
-      paper_slug: q.paper_slug,
-      difficulty: q.difficulty,
-      question_type: q.question_type || 'single',
-      question_text: q.question_text,
-      question_html: q.question_html,
-      images: q.images,
-      options: optionsMap as any,
-      optionsHtml: optionsHtmlMap as any
+      id: question.id,
+      question_code: question.question_code,
+      exam_source: question.exam_source,
+      subject: question.subject,
+      chapter_name: question.chapter_name,
+      chapter_slug: question.chapter_slug,
+      year: question.year,
+      paper_slug: question.paper_slug,
+      difficulty: question.difficulty,
+      question_type: question.question_type || 'single',
+      question_text: question.question_text,
+      question_html: question.question_html,
+      images: question.images,
+      options: { A: '', B: '', C: '', D: '', ...options },
+      optionsHtml
     };
   });
 
-  // Build initial response and status maps
   const userResponses: Record<string, string | null> = {};
   const questionStatuses: Record<string, QuestionCBTStatus> = {};
   const timeSpentPerQuestion: Record<string, number> = {};
-
-  activeQuestions.forEach((q, idx) => {
-    userResponses[q.id] = null;
-    questionStatuses[q.id] = idx === 0 ? 'NOT_ANSWERED' : 'NOT_VISITED';
-    timeSpentPerQuestion[q.id] = 0;
+  questions.forEach((question, index) => {
+    userResponses[question.id] = null;
+    questionStatuses[question.id] = index === 0 ? 'NOT_ANSWERED' : 'NOT_VISITED';
+    timeSpentPerQuestion[question.id] = 0;
   });
 
-  const session: CbtTestSession = {
-    id: `test_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
-    title: config.title || `${config.exam} CBT Exam (${config.difficulty} - ${activeQuestions.length} Questions)`,
+  return {
+    id: String(data.testId),
+    title: config.title || `${config.exam} CBT Exam (${config.difficulty} - ${questions.length} Questions)`,
     exam: config.exam,
     subject: config.subject,
     difficulty: config.difficulty,
     mode: config.mode,
-    questions: activeQuestions,
-    durationMinutes: config.durationMinutes || Math.max(10, activeQuestions.length),
+    questions,
+    durationMinutes: Number(data.durationMinutes || config.durationMinutes || questions.length),
     startedAt: Date.now(),
     userResponses,
     questionStatuses,
     timeSpentPerQuestion,
     isSubmitted: false
   };
-
-  // Cache secret answer key securely in sessionStorage keyed by session ID so it's not exposed in memory or test DOM
-  const secretKeyMap: Record<string, { correct_option: string; solution_text?: string | null; solution_html?: string | null }> = {};
-  selectedRecords.forEach((r) => {
-    secretKeyMap[r.id] = {
-      correct_option: (r.correct_option || 'A').toUpperCase().trim(),
-      solution_text: r.solution_text,
-      solution_html: r.solution_html
-    };
-  });
-  if (typeof window !== 'undefined') {
-    try {
-      sessionStorage.setItem(`cbt_keys_${session.id}`, JSON.stringify(secretKeyMap));
-    } catch (e) {
-      console.warn('Could not cache session answers in sessionStorage', e);
-    }
-  }
-
-  return session;
 }
 
 /**
- * Submit and Score CBT Test
- * Evaluates each question with standard marking scheme (+4 for correct, -1 for incorrect, 0 for unattempted)
+ * Submit and score a test on the server. The correct answers and explanations are
+ * returned only after the owned test session has been submitted successfully.
  */
 export async function submitAndScoreCbtTest(
   session: CbtTestSession,
@@ -904,142 +639,71 @@ export async function submitAndScoreCbtTest(
   timeSpentPerQuestion: Record<string, number>,
   questionStatuses: Record<string, QuestionCBTStatus>
 ): Promise<CbtTestResult> {
-  // Retrieve answer keys from sessionStorage or fallback to Supabase query
-  let secretKeyMap: Record<string, { correct_option: string; solution_text?: string | null; solution_html?: string | null }> = {};
+  const { data, error } = await supabase.rpc('submit_and_score_exam', {
+    p_test_id: session.id,
+    p_user_responses: userResponses,
+    p_question_statuses: questionStatuses,
+    p_time_spent: timeSpentPerQuestion
+  });
 
-  if (typeof window !== 'undefined') {
-    const raw = sessionStorage.getItem(`cbt_keys_${session.id}`);
-    if (raw) {
-      try {
-        secretKeyMap = JSON.parse(raw);
-      } catch (e) {
-        // ignore
-      }
-    }
+  if (error) {
+    console.error('[CBT Scoring] Secure scoring RPC failed:', error);
+    throw new Error(`Could not submit and score this test: ${error.message}`);
   }
 
-  // If not in session storage, query database by IDs in chunks of 50
-  const missingIds = session.questions.map((q) => q.id).filter((id) => !secretKeyMap[id]);
-  if (missingIds.length > 0) {
-    const chunkSize = 50;
-    const chunkPromises = [];
-    for (let i = 0; i < missingIds.length; i += chunkSize) {
-      const chunk = missingIds.slice(i, i + chunkSize);
-      chunkPromises.push(
-        supabase
-          .from('question_bank')
-          .select('id, correct_option, solution_text, solution_html')
-          .in('id', chunk)
-      );
-    }
-    const chunkResults = await Promise.all(chunkPromises);
-    for (const res of chunkResults) {
-      (res.data || []).forEach((r) => {
-        secretKeyMap[r.id] = {
-          correct_option: (r.correct_option || 'A').toUpperCase().trim(),
-          solution_text: r.solution_text,
-          solution_html: r.solution_html
-        };
-      });
-    }
+  const serverEvaluations = new Map<string, any>(
+    (Array.isArray(data?.evaluatedQuestions) ? data.evaluatedQuestions : [])
+      .map((item: any) => [String(item.questionId), item])
+  );
+  const evaluations: CbtQuestionEvaluation[] = session.questions.map((question) => {
+    const evaluation = serverEvaluations.get(question.id) || {};
+    return {
+      id: question.id,
+      question_code: question.question_code,
+      subject: question.subject,
+      chapter_name: question.chapter_name,
+      difficulty: question.difficulty,
+      question_type: question.question_type || 'single',
+      question_text: question.question_text,
+      question_html: question.question_html,
+      images: question.images,
+      options: question.options,
+      optionsHtml: question.optionsHtml,
+      userResponse: evaluation.userAnswer ?? userResponses[question.id] ?? null,
+      correctOption: evaluation.correctAnswer ?? '',
+      isCorrect: Boolean(evaluation.isCorrect),
+      isAttempted: Boolean(evaluation.isAttempted),
+      marksAwarded: Number(evaluation.marksAwarded || 0),
+      solution_text: evaluation.solutionText ?? null,
+      solution_html: evaluation.solutionHtml ?? null,
+      timeSpentSeconds: Number(evaluation.timeSpentSeconds ?? timeSpentPerQuestion[question.id] ?? 0)
+    };
+  });
+
+  const subjectWise: CbtTestResult['subjectWise'] = {};
+  const rawSubjectWise = data?.subjectWise && typeof data.subjectWise === 'object' ? data.subjectWise : {};
+  for (const [subject, stats] of Object.entries(rawSubjectWise) as Array<[string, any]>) {
+    subjectWise[subject] = {
+      correct: Number(stats.correct || 0),
+      incorrect: Number(stats.incorrect || 0),
+      unattempted: Number(stats.unattempted || 0),
+      score: Number(stats.score || 0),
+      maxScore: Number(stats.maxScore || 0)
+    };
   }
-
-  let totalScore = 0;
-  let correctCount = 0;
-  let incorrectCount = 0;
-  let unattemptedCount = 0;
-  let totalTimeSpentSeconds = 0;
-
-  const subjectWise: Record<string, { correct: number; incorrect: number; unattempted: number; score: number; maxScore: number }> = {};
-  const evaluations: CbtQuestionEvaluation[] = [];
-
-  for (const q of session.questions) {
-    const userAns = (userResponses[q.id] || '').trim().toUpperCase();
-    const keyInfo = secretKeyMap[q.id] || { correct_option: 'A' };
-    const correctAns = keyInfo.correct_option.trim().toUpperCase();
-    const timeSpent = timeSpentPerQuestion[q.id] || 0;
-    totalTimeSpentSeconds += timeSpent;
-
-    const subj = q.subject || 'General';
-    if (!subjectWise[subj]) {
-      subjectWise[subj] = { correct: 0, incorrect: 0, unattempted: 0, score: 0, maxScore: 0 };
-    }
-    subjectWise[subj].maxScore += 4;
-
-    const isAttempted = Boolean(userAns && userAns.trim());
-    let isCorrect = false;
-    if (isAttempted) {
-      if (q.question_type === 'integer' || q.question_type === 'numerical') {
-        const uNum = parseFloat(userAns!.trim());
-        const cNum = parseFloat(correctAns.trim());
-        if (!isNaN(uNum) && !isNaN(cNum)) {
-          isCorrect = Math.abs(uNum - cNum) < 0.001;
-        } else {
-          isCorrect = userAns!.trim().toLowerCase() === correctAns.trim().toLowerCase();
-        }
-      } else {
-        isCorrect = userAns!.trim().toUpperCase() === correctAns.trim().toUpperCase();
-      }
-    }
-
-    let marks = 0;
-    if (!isAttempted) {
-      unattemptedCount++;
-      subjectWise[subj].unattempted++;
-      marks = 0;
-    } else if (isCorrect) {
-      correctCount++;
-      subjectWise[subj].correct++;
-      marks = 4;
-      totalScore += 4;
-      subjectWise[subj].score += 4;
-    } else {
-      incorrectCount++;
-      subjectWise[subj].incorrect++;
-      marks = -1;
-      totalScore -= 1;
-      subjectWise[subj].score -= 1;
-    }
-
-    evaluations.push({
-      id: q.id,
-      question_code: q.question_code,
-      subject: q.subject,
-      chapter_name: q.chapter_name,
-      difficulty: q.difficulty,
-      question_type: q.question_type || 'single',
-      question_text: q.question_text,
-      question_html: q.question_html,
-      images: q.images,
-      options: q.options,
-      optionsHtml: q.optionsHtml,
-      userResponse: userAns || null,
-      correctOption: correctAns,
-      isCorrect,
-      isAttempted,
-      marksAwarded: marks,
-      solution_text: keyInfo.solution_text,
-      solution_html: keyInfo.solution_html,
-      timeSpentSeconds: timeSpent
-    });
-  }
-
-  const maxScore = session.questions.length * 4;
-  const accuracy = correctCount + incorrectCount > 0 ? Math.round((correctCount / (correctCount + incorrectCount)) * 100) : 0;
 
   const result: CbtTestResult = {
-    totalScore,
-    maxScore,
-    correctCount,
-    incorrectCount,
-    unattemptedCount,
-    accuracy,
-    totalTimeSpentSeconds,
+    totalScore: Number(data?.totalScore || 0),
+    maxScore: Number(data?.maxScore || session.questions.length * 4),
+    correctCount: Number(data?.correctCount || 0),
+    incorrectCount: Number(data?.incorrectCount || 0),
+    unattemptedCount: Number(data?.unattemptedCount || 0),
+    accuracy: Number(data?.accuracy || 0),
+    totalTimeSpentSeconds: Number(data?.totalTimeSpentSeconds || 0),
     evaluations,
     subjectWise
   };
 
-  // Save to completed history in localStorage
   saveTestToHistory({
     ...session,
     completedAt: Date.now(),
@@ -1049,7 +713,6 @@ export async function submitAndScoreCbtTest(
     questionStatuses,
     result
   });
-
   return result;
 }
 

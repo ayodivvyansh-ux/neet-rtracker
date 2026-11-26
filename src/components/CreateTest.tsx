@@ -173,10 +173,10 @@ export const CreateTest: React.FC<CreateTestProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2">
         <div className="space-y-1.5">
           <div className="text-[11px] font-mono font-bold tracking-widest text-slate-500 uppercase">
-            RIG CONFIGURATION / STANDARD NTA MODE
+            <span className="underline decoration-2 underline-offset-4 font-bold text-slate-700">zenneet</span> &middot; RIG CONFIGURATION / STANDARD NTA MODE
           </div>
           <h1 className="font-editorial-serif text-3xl sm:text-4xl font-bold tracking-tight text-slate-950">
-            Create CBT Mock Test
+            Create <span className="underline decoration-2 underline-offset-6">zenneet</span> Mock Test
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 font-normal leading-relaxed">
             Configure computer-based examination with strict question difficulty segregation and timing controls.

@@ -8,9 +8,15 @@ import { CBTExamInterface } from './components/CBTExamInterface';
 import { CreateTest } from './components/CreateTest';
 import { Dashboard } from './components/Dashboard';
 import { MainNavView, Navbar } from './components/Navbar';
+import { PreExamInstructions } from './components/PreExamInstructions';
 import { QuestionDetails } from './components/QuestionDetails';
 import { QuestionLibrary } from './components/QuestionLibrary';
 import { TestResults } from './components/TestResults';
+import { SyllabusTrackerView } from './components/syllabus/SyllabusTrackerView';
+import { TrendAnalyticsView } from './components/trend/TrendAnalyticsView';
+import { StudyRoomsView } from './components/chat/StudyRoomsView';
+import { MockChallengesView } from './components/challenges/MockChallengesView';
+import { StudentProfileView } from './components/profile/StudentProfileView';
 import {
   generateCbtTestSession,
   submitAndScoreCbtTest
@@ -20,7 +26,8 @@ import {
   CbtTestResult,
   CbtTestSession,
   QuestionBankRecord,
-  QuestionCBTStatus
+  QuestionCBTStatus,
+  Subject
 } from './types';
 
 export default function App() {
@@ -29,6 +36,9 @@ export default function App() {
 
   // Currently inspected question for Question Details screen
   const [selectedQuestion, setSelectedQuestion] = useState<QuestionBankRecord | null>(null);
+
+  // Pre-exam instructions session state
+  const [pendingInstructionSession, setPendingInstructionSession] = useState<CbtTestSession | null>(null);
 
   // Active examination state
   const [activeTestSession, setActiveTestSession] = useState<CbtTestSession | null>(null);
@@ -39,11 +49,31 @@ export default function App() {
     result: CbtTestResult;
   } | null>(null);
 
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
   // Start CBT Examination
   const handleStartExam = (session: CbtTestSession) => {
     setActiveTestResult(null);
     setSelectedQuestion(null);
-    setActiveTestSession(session);
+    setPendingInstructionSession(session);
+  };
+
+  const handleStartChapterPractice = async (subject: Subject, chapter: string) => {
+    try {
+      const session = await generateCbtTestSession({
+        title: `${chapter} Practice Set`,
+        exam: 'NEET',
+        subject: subject,
+        selectedChapters: [chapter],
+        difficulty: 'Medium',
+        questionCount: 15,
+        durationMinutes: 30,
+        mode: 'chapterwise'
+      });
+      handleStartExam(session);
+    } catch (err: any) {
+      setErrorBanner(err.message || 'Failed to generate practice session.');
+    }
   };
 
   // Submit and Score CBT Exam
@@ -78,16 +108,14 @@ export default function App() {
       });
       setActiveTestSession(null);
     } catch (err: any) {
-      alert(err.message || 'Error evaluating test submission.');
+      setErrorBanner(err.message || 'Error evaluating test submission.');
     }
   };
 
   // Exit Exam without saving
   const handleExitWithoutSaving = () => {
-    if (confirm('Are you sure you want to exit the examination? Your active progress will not be saved.')) {
-      setActiveTestSession(null);
-      setCurrentView('dashboard');
-    }
+    setActiveTestSession(null);
+    setCurrentView('dashboard');
   };
 
   // Retake full exam
@@ -107,7 +135,7 @@ export default function App() {
       });
       handleStartExam(newSession);
     } catch (err: any) {
-      alert(err.message || 'Failed to generate repeat test.');
+      setErrorBanner(err.message || 'Failed to generate repeat test.');
     }
   };
 
@@ -147,6 +175,20 @@ export default function App() {
 
     handleStartExam(revisionSession);
   };
+
+  // 0. SCREEN: Pre-Exam Instructions Screen
+  if (pendingInstructionSession) {
+    return (
+      <PreExamInstructions
+        testSession={pendingInstructionSession}
+        onStartExam={(session) => {
+          setPendingInstructionSession(null);
+          setActiveTestSession(session);
+        }}
+        onCancel={() => setPendingInstructionSession(null)}
+      />
+    );
+  }
 
   // 1. SCREEN: Active CBT Exam (Full Viewport NTA Simulator)
   if (activeTestSession) {
@@ -249,7 +291,55 @@ export default function App() {
             onNavigateToLibrary={() => setCurrentView('library')}
           />
         )}
+
+        {currentView === 'syllabus' && (
+          <SyllabusTrackerView onStartPractice={handleStartChapterPractice} />
+        )}
+
+        {currentView === 'trends' && (
+          <TrendAnalyticsView onStartPractice={handleStartChapterPractice} />
+        )}
+
+        {currentView === 'study_rooms' && (
+          <StudyRoomsView />
+        )}
+
+        {currentView === 'challenges' && (
+          <MockChallengesView onStartChallengeTest={handleStartExam} />
+        )}
+
+        {currentView === 'profile' && (
+          <StudentProfileView
+            onViewPastResult={(pastSession) => {
+              if (pastSession.result) {
+                setActiveTestResult({
+                  session: pastSession,
+                  result: pastSession.result
+                });
+              }
+            }}
+          />
+        )}
       </main>
+
+      {/* Error / Alert Notification Modal */}
+      {errorBanner && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <h3 className="font-editorial-serif text-lg font-bold text-red-600">Notice</h3>
+            <p className="text-xs text-slate-700 leading-relaxed">{errorBanner}</p>
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setErrorBanner(null)}
+                className="px-4 py-2 bg-black text-white rounded-lg text-xs font-bold hover:bg-slate-800 transition"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

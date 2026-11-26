@@ -70,7 +70,7 @@ export const TestResults: React.FC<TestResultsProps> = ({
             <span>Back to Dashboard</span>
           </button>
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-            Performance Scorecard & Examination Review
+            <span className="underline decoration-2 underline-offset-4">zenneet</span> Performance Scorecard & Examination Review
           </h1>
           <p className="text-xs text-slate-500 font-normal">
             {session.title} · Test ID: <span className="font-mono">{session.id}</span>

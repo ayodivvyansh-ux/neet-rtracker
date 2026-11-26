@@ -18,7 +18,15 @@ import {
   X
 } from 'lucide-react';
 
-export type MainNavView = 'dashboard' | 'library' | 'create_test';
+export type MainNavView =
+  | 'dashboard'
+  | 'library'
+  | 'create_test'
+  | 'syllabus'
+  | 'trends'
+  | 'study_rooms'
+  | 'challenges'
+  | 'profile';
 
 interface NavbarProps {
   currentView: MainNavView;
@@ -35,8 +43,12 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const navItems: { id: MainNavView; label: string }[] = [
     { id: 'dashboard', label: 'Dashboard' },
+    { id: 'syllabus', label: 'Syllabus' },
+    { id: 'trends', label: 'Trends' },
+    { id: 'study_rooms', label: 'Study Rooms' },
+    { id: 'challenges', label: 'Duels' },
     { id: 'library', label: 'Question Bank' },
-    { id: 'create_test', label: 'Mock Studio' }
+    { id: 'profile', label: 'Profile' }
   ];
 
   const handleNavClick = (view: MainNavView) => {
@@ -59,7 +71,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Hexagon className="w-4 h-4 fill-white text-black" />
               </div>
               <span className="text-sm font-extrabold text-slate-900 tracking-tight whitespace-nowrap">
-                APEX·CBT
+                <span className="underline decoration-2 underline-offset-4">zenneet</span>
               </span>
             </div>
 
@@ -69,7 +81,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Breadcrumb Path */}
             <div className="hidden md:flex items-center space-x-1.5 text-xs text-slate-500 font-medium">
               <span className="hover:text-slate-800 cursor-pointer" onClick={() => handleNavClick('dashboard')}>
-                Tests
+                <span className="underline decoration-1 underline-offset-2">zenneet</span>
               </span>
               <ChevronRight className="w-3 h-3 text-slate-400" />
               <span className="text-slate-900 font-semibold">
@@ -77,13 +89,23 @@ export const Navbar: React.FC<NavbarProps> = ({
                   ? 'Create CBT Mock'
                   : currentView === 'library'
                   ? 'Question Bank'
+                  : currentView === 'syllabus'
+                  ? 'Syllabus Tracker'
+                  : currentView === 'trends'
+                  ? 'Trend Analytics'
+                  : currentView === 'study_rooms'
+                  ? 'Study Rooms'
+                  : currentView === 'challenges'
+                  ? 'Mock Test Duels'
+                  : currentView === 'profile'
+                  ? 'Student Profile & Performance'
                   : 'Overview'}
               </span>
             </div>
 
             {/* Adaptive Engine Badge */}
             <div className="hidden lg:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200/70">
-              NEET & JEE Adaptive Engine
+              <span className="underline mr-1">zenneet</span> Adaptive Engine
             </div>
           </div>
 

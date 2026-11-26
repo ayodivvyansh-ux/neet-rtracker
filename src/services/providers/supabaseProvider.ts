@@ -743,7 +743,12 @@ export class SupabaseProvider implements IDataProvider {
       difficulty: (q.difficulty as Difficulty) || 'Medium',
       sourcePdf: q.sourcePdf || q.source_pdf_name || undefined,
       pageNumber: q.pageNumber || q.page_number || undefined,
-      createdAt: q.createdAt || (q.created_at ? new Date(q.created_at).getTime() : Date.now())
+      createdAt: (() => {
+        const value = q.createdAt ?? q.created_at;
+        if (typeof value === 'number' && Number.isFinite(value)) return value;
+        const parsed = value ? new Date(value).getTime() : NaN;
+        return Number.isFinite(parsed) ? parsed : Date.now();
+      })()
     }));
 
     const questionIds = sanitizedQuestions.map((q) => q.id);
@@ -1132,18 +1137,18 @@ export class SupabaseProvider implements IDataProvider {
 
     const evaluatedQuestions: EvaluatedQuestionReview[] = (raw.evaluatedQuestions || raw.evaluated_questions || []).map(
       (q: any) => ({
-        id: q.id,
-        text: q.text,
-        options: typeof q.options === 'string' ? JSON.parse(q.options) : q.options,
+        id: q.id || q.questionId || q.question_id,
+        text: q.text || q.questionText || q.question_text || '',
+        options: typeof q.options === 'string' ? JSON.parse(q.options) : q.options || {},
         subject: (q.subject as Subject) || 'Physics',
-        chapter: q.chapter,
+        chapter: q.chapter || q.chapterName || q.chapter_name,
         subtopic: q.subtopic,
         difficulty: q.difficulty,
         sourcePdf: q.sourcePdf || q.source_pdf_name,
         pageNumber: q.pageNumber || q.page_number,
-        explanation: q.explanation,
-        userAnswer: q.userAnswer || q.user_answer || null,
-        correctAnswer: q.correctAnswer || q.correct_answer || 'UNKNOWN',
+        explanation: q.explanation || q.solutionText || q.solutionHtml || q.solution_text || q.solution_html,
+        userAnswer: q.userAnswer ?? q.user_answer ?? null,
+        correctAnswer: q.correctAnswer ?? q.correct_answer ?? 'UNKNOWN',
         status: q.status,
         marksAwarded: q.marksAwarded ?? q.marks_awarded ?? 0
       })

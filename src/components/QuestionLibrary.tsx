@@ -178,7 +178,9 @@ export const QuestionLibrary: React.FC<QuestionLibraryProps> = ({ onSelectQuesti
       {/* Header Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 mb-6 border-b border-slate-200 gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Question Library</h1>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+            <span className="underline decoration-2 underline-offset-4">zenneet</span> Question Library
+          </h1>
           <p className="text-xs text-slate-500 font-normal mt-0.5">
             Search, filter, and inspect canonical exam questions directly from the unified database.
           </p>

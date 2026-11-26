@@ -66,27 +66,23 @@ export const QuestionDetails: React.FC<QuestionDetailsProps> = ({
         </button>
 
         <div className="flex items-center space-x-2">
-          {/* Admin toggle for answer visibility */}
-          <button
-            onClick={() => setShowAnswer(!showAnswer)}
-            className={`inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-              showAnswer
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            {showAnswer ? (
-              <>
-                <EyeOff className="w-3.5 h-3.5" />
-                <span>Hide Answer Key</span>
-              </>
-            ) : (
-              <>
-                <Eye className="w-3.5 h-3.5" />
-                <span>Admin: Reveal Answer Key</span>
-              </>
-            )}
-          </button>
+          {/* The public question view deliberately contains no answer key. */}
+          {question.correct_option && (
+            <button
+              onClick={() => setShowAnswer(!showAnswer)}
+              className={`inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                showAnswer
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {showAnswer ? (
+                <><EyeOff className="w-3.5 h-3.5" /><span>Hide Answer Key</span></>
+              ) : (
+                <><Eye className="w-3.5 h-3.5" /><span>Admin: Reveal Answer Key</span></>
+              )}
+            </button>
+          )}
         </div>
       </div>
 

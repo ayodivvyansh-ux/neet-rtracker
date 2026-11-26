@@ -11,16 +11,21 @@ const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_e7NfwQa
 const supabase = createClient(url, key);
 
 async function runTests() {
-  console.log('--- 1. Testing Question Bank Connection & Relational Options Join ---');
-  const { data: joinData, error: joinError } = await supabase
-    .from('question_bank')
-    .select('*, options:question_options(*)')
+  console.log('--- 1. Testing safe public Question Bank view (no base-table relationship embeds) ---');
+  const { data: safeRows, error: safeError, count } = await supabase
+    .from('public_question_bank')
+    .select('id, question_code, exam_source, subject, chapter_slug, chapter_name, year, question_type, difficulty, question_text, question_html, options, images, visual_assets, answer_format', { count: 'exact' })
     .limit(5);
 
-  if (joinError) {
-    console.error('FAIL: Query error on question_bank with question_options join:', joinError.message);
+  if (safeError) {
+    console.error('FAIL: Query error on public_question_bank:', safeError.message);
   } else {
-    console.log('PASS: Successfully executed relational select on question_bank + question_options join.');
+    const hasForbiddenFields = (safeRows || []).some((row: any) =>
+      ['correct_option', 'correct_answer_value', 'solution_text', 'solution_html', 'raw_payload']
+        .some((field) => Object.prototype.hasOwnProperty.call(row, field))
+    );
+    if (hasForbiddenFields) console.error('FAIL: Safe view returned protected answer/solution fields.');
+    else console.log(`PASS: Safe view returned ${safeRows?.length || 0} sample rows; exact count ${count}; no answer-key columns.`);
   }
 
   console.log('\n--- 2. Testing KaTeX Mathematical Rendering Parser ---');
@@ -75,25 +80,27 @@ async function runTests() {
   console.log('\n--- 4. Testing Difficulty Rule Queries on Supabase ---');
   // NEET Easy:
   const resEasy = await supabase
-    .from('question_bank')
+    .from('public_question_bank')
     .select('id', { count: 'exact', head: true })
-    .ilike('exam_source', '%NEET%')
-    .eq('difficulty', 'Easy');
+    .eq('exam_source', 'NEET')
+    .ilike('difficulty', 'easy');
   console.log('PASS: NEET Easy query executed, error:', resEasy.error);
 
   // NEET Medium:
   const resMed = await supabase
-    .from('question_bank')
+    .from('public_question_bank')
     .select('id', { count: 'exact', head: true })
-    .ilike('exam_source', '%NEET%')
-    .eq('difficulty', 'Medium');
+    .eq('exam_source', 'NEET')
+    .ilike('difficulty', 'medium');
   console.log('PASS: NEET Medium query executed, error:', resMed.error);
 
   // NEET Hard:
   const resHard = await supabase
-    .from('question_bank')
+    .from('public_question_bank')
     .select('id', { count: 'exact', head: true })
-    .or('and(exam_source.ilike.%NEET%,difficulty.eq.Hard),and(exam_source.ilike.%JEE%,subject.in.(Physics,Chemistry))');
+    .eq('exam_source', 'JEE_MAIN')
+    .in('subject', ['PHYSICS', 'CHEMISTRY'])
+    .ilike('difficulty', 'hard');
   console.log('PASS: NEET Hard + JEE Main pool query executed, error:', resHard.error);
 }
 

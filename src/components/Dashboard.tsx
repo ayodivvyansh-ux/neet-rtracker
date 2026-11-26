@@ -97,10 +97,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2">
         <div className="space-y-1.5">
           <div className="text-[11px] font-mono font-bold tracking-widest text-slate-500 uppercase">
-            NTA STANDARDS COMPLIANT / NEET & JEE
+            <span className="underline decoration-2 underline-offset-4 font-bold text-slate-700">zenneet</span> &middot; NTA STANDARDS COMPLIANT / NEET & JEE
           </div>
           <h1 className="font-editorial-serif text-3xl sm:text-4xl font-bold tracking-tight text-slate-950">
-            CBT Mock Examination Studio
+            <span className="underline decoration-2 underline-offset-6">zenneet</span> CBT Mock Examination Studio
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 font-normal leading-relaxed">
             High-fidelity Computer-Based Testing rig with dynamic curriculum assembly and authenticated question items.

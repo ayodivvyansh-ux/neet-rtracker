@@ -72,6 +72,7 @@ export const CBTExamInterface: React.FC<CBTExamInterfaceProps> = ({
   const [timeSpent, setTimeSpent] = useState<Record<string, number>>(testSession.timeSpentPerQuestion || {});
   const [remainingSeconds, setRemainingSeconds] = useState<number>(testSession.durationMinutes * 60);
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState<boolean>(false);
+  const [isExitModalOpen, setIsExitModalOpen] = useState<boolean>(false);
   const [isPaletteOpenMobile, setIsPaletteOpenMobile] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
@@ -397,9 +398,15 @@ export const CBTExamInterface: React.FC<CBTExamInterfaceProps> = ({
             <Hexagon className="w-4 h-4 fill-white text-black" />
           </div>
           <div>
-            <h1 className="font-editorial-serif text-base sm:text-lg font-bold text-slate-950 tracking-tight leading-tight">
-              {testSession.title}
-            </h1>
+            <div className="flex items-center space-x-2">
+              <span className="text-xs font-black tracking-tight text-slate-900 font-mono">
+                <span className="underline decoration-2 underline-offset-3">zenneet</span>
+              </span>
+              <span className="text-slate-300 text-xs">/</span>
+              <h1 className="font-editorial-serif text-base sm:text-lg font-bold text-slate-950 tracking-tight leading-tight">
+                {testSession.title}
+              </h1>
+            </div>
             <div className="flex items-center gap-2 text-[11px] text-slate-500 font-medium">
               <span className="font-mono text-slate-900 font-semibold">{activeQuestion?.question_code}</span>
               <span>·</span>
@@ -748,7 +755,7 @@ export const CBTExamInterface: React.FC<CBTExamInterfaceProps> = ({
 
             <button
               type="button"
-              onClick={onExitWithoutSaving}
+              onClick={() => setIsExitModalOpen(true)}
               className="w-full py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold rounded text-[11px] transition text-center"
             >
               Exit Exam Without Saving
@@ -815,6 +822,47 @@ export const CBTExamInterface: React.FC<CBTExamInterfaceProps> = ({
                 className="px-5 py-2 bg-black hover:bg-slate-900 text-white rounded-lg text-xs font-bold transition shadow-xs"
               >
                 Yes, Submit Test
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5. Exit Confirmation Modal */}
+      {isExitModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="font-editorial-serif text-lg font-bold text-slate-950">Exit Examination?</h3>
+              <button
+                onClick={() => setIsExitModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed font-normal">
+              Are you sure you want to exit the examination? Your active progress will not be saved and you will be returned to the dashboard.
+            </p>
+
+            <div className="flex items-center justify-end space-x-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsExitModalOpen(false)}
+                className="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition"
+              >
+                Continue Exam
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsExitModalOpen(false);
+                  onExitWithoutSaving();
+                }}
+                className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold transition shadow-xs"
+              >
+                Exit Exam
               </button>
             </div>
           </div>

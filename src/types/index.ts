@@ -467,6 +467,8 @@ export interface QuestionBankRecord {
   solution_html?: string | null;
   correct_option?: string | null;
   images?: QuestionBankImageItem[] | any;
+  visual_assets?: QuestionBankImageItem[];
+  answer_format?: string | null;
   raw_payload?: any;
   is_active?: boolean;
   created_at?: string;

@@ -254,10 +254,10 @@ export async function generateMistakeRevisionPdf(
         headerEl.innerHTML = `
           <div>
             <div style="font-size: 8.5px; font-weight: 800; letter-spacing: 0.12em; color: #475569; text-transform: uppercase;">
-              NEET UG CBT SIMULATOR &middot; REVISION PRACTICE SHEET
+              <u style="text-decoration: underline; text-underline-offset: 2px;">zenneet</u> &middot; REVISION PRACTICE SHEET
             </div>
             <div style="font-size: 15px; font-weight: 800; color: #0f172a; font-family: 'Newsreader', Georgia, serif; line-height: 1.15; margin-top: 2px;">
-              ${session.title || 'Official Mock Exam'} &mdash; Mistake Compendium
+              ${session.title || 'Official Mock Exam'} &mdash; <u style="text-decoration: underline; text-underline-offset: 3px;">zenneet</u> Mistake Compendium
             </div>
           </div>
           <div style="text-align: right; font-size: 9px; color: #334155; line-height: 1.35;">
@@ -280,7 +280,7 @@ export async function generateMistakeRevisionPdf(
         runningHeader.style.letterSpacing = '0.06em';
         runningHeader.style.textTransform = 'uppercase';
         runningHeader.innerHTML = `
-          <span>NEET CBT Mistake Revision Assignment</span>
+          <span><u style="text-decoration: underline; text-underline-offset: 2px;">zenneet</u> Mistake Revision Assignment</span>
           <span>${session.title || ''}</span>
         `;
         pageEl.appendChild(runningHeader);
@@ -645,7 +645,7 @@ export async function generateMistakeRevisionPdf(
       footerEl.style.fontWeight = '600';
       footerEl.style.color = '#64748b';
       footerEl.innerHTML = `
-        <span>NEET UG CBT Exam Simulator &middot; Mistake Revision Module</span>
+        <span><u style="text-decoration: underline; text-underline-offset: 2px;">zenneet</u> &middot; NEET UG Mistake Revision Module</span>
         <span>Page ${idx + 1} of ${totalPagesCount}</span>
       `;
       pageEl.appendChild(footerEl);
