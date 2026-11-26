@@ -36,6 +36,7 @@ export default function App() {
 
   // Currently inspected question for Question Details screen
   const [selectedQuestion, setSelectedQuestion] = useState<QuestionBankRecord | null>(null);
+  const [libraryInitialSubject, setLibraryInitialSubject] = useState<string>('All');
 
   // Pre-exam instructions session state
   const [pendingInstructionSession, setPendingInstructionSession] = useState<CbtTestSession | null>(null);
@@ -204,15 +205,16 @@ export default function App() {
   // 2. SCREEN: Test Result & Detailed Question Review
   if (activeTestResult) {
     return (
-      <div className="min-h-screen bg-slate-100 flex flex-col font-sans">
+      <div className="z-app-shell min-h-screen flex flex-col font-sans">
         <Navbar
           currentView={currentView}
           onNavigate={(view) => {
             setActiveTestResult(null);
+            if (view === 'library') setLibraryInitialSubject('All');
             setCurrentView(view);
           }}
         />
-        <main className="flex-1 py-6">
+        <main className="flex-1 py-5 pb-28 md:pb-8 sm:py-7">
           <TestResults
             session={activeTestResult.session}
             result={activeTestResult.result}
@@ -235,15 +237,16 @@ export default function App() {
   // 3. SCREEN: Question Details
   if (selectedQuestion) {
     return (
-      <div className="min-h-screen bg-slate-100 flex flex-col font-sans">
+      <div className="z-app-shell min-h-screen flex flex-col font-sans">
         <Navbar
           currentView="library"
           onNavigate={(view) => {
             setSelectedQuestion(null);
+            if (view === 'library') setLibraryInitialSubject('All');
             setCurrentView(view);
           }}
         />
-        <main className="flex-1 py-6">
+        <main className="flex-1 py-5 pb-28 md:pb-8 sm:py-7">
           <QuestionDetails
             question={selectedQuestion}
             onBack={() => setSelectedQuestion(null)}
@@ -255,17 +258,23 @@ export default function App() {
 
   // 4. Default Application Views with Navbar
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col font-sans">
+    <div className="z-app-shell min-h-screen flex flex-col font-sans">
       <Navbar
         currentView={currentView}
-        onNavigate={setCurrentView}
+        onNavigate={(view) => {
+          if (view === 'library') setLibraryInitialSubject('All');
+          setCurrentView(view);
+        }}
         onQuickStartTest={() => setCurrentView('create_test')}
       />
 
-      <main className="flex-1 py-6">
+      <main className="flex-1 py-5 pb-28 md:pb-8 sm:py-7">
         {currentView === 'dashboard' && (
           <Dashboard
-            onNavigateToLibrary={() => setCurrentView('library')}
+            onNavigateToLibrary={(subject) => {
+              setLibraryInitialSubject(subject || 'All');
+              setCurrentView('library');
+            }}
             onNavigateToCreateTest={() => setCurrentView('create_test')}
             onStartExam={handleStartExam}
             onViewPastResult={(pastSession) => {
@@ -281,6 +290,7 @@ export default function App() {
 
         {currentView === 'library' && (
           <QuestionLibrary
+            initialSubject={libraryInitialSubject}
             onSelectQuestion={(q) => setSelectedQuestion(q)}
           />
         )}
@@ -288,7 +298,10 @@ export default function App() {
         {currentView === 'create_test' && (
           <CreateTest
             onStartExam={handleStartExam}
-            onNavigateToLibrary={() => setCurrentView('library')}
+            onNavigateToLibrary={(subject) => {
+              setLibraryInitialSubject(subject || 'All');
+              setCurrentView('library');
+            }}
           />
         )}
 

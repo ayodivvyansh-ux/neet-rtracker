@@ -31,9 +31,10 @@ import {
 
 interface QuestionLibraryProps {
   onSelectQuestion: (question: QuestionBankRecord) => void;
+  initialSubject?: string;
 }
 
-export const QuestionLibrary: React.FC<QuestionLibraryProps> = ({ onSelectQuestion }) => {
+export const QuestionLibrary: React.FC<QuestionLibraryProps> = ({ onSelectQuestion, initialSubject = 'All' }) => {
   // Questions and pagination state
   const [questions, setQuestions] = useState<QuestionBankRecord[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
@@ -49,7 +50,7 @@ export const QuestionLibrary: React.FC<QuestionLibraryProps> = ({ onSelectQuesti
 
   // Selected filter states
   const [selectedExam, setSelectedExam] = useState<string>('All');
-  const [selectedSubject, setSelectedSubject] = useState<string>('All');
+  const [selectedSubject, setSelectedSubject] = useState<string>(initialSubject);
   const [selectedChapter, setSelectedChapter] = useState<string>('All');
   const [selectedYear, setSelectedYear] = useState<string>('All');
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('All');

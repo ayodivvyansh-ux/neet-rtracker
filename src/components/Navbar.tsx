@@ -4,17 +4,18 @@
  */
 
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
+  Activity,
   BookOpen,
-  ChevronRight,
   GraduationCap,
   Hexagon,
-  Layers,
+  House,
+  LibraryBig,
   Menu,
-  Play,
-  Settings,
-  Sliders,
-  User,
+  Swords,
+  Target,
+  UserRound,
   X
 } from 'lucide-react';
 
@@ -34,150 +35,112 @@ interface NavbarProps {
   onQuickStartTest?: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({
-  currentView,
-  onNavigate,
-  onQuickStartTest
-}) => {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+const navItems: { id: MainNavView; label: string; icon: React.ElementType }[] = [
+  { id: 'dashboard', label: 'Home', icon: House },
+  { id: 'syllabus', label: 'Syllabus', icon: BookOpen },
+  { id: 'trends', label: 'Insights', icon: Activity },
+  { id: 'study_rooms', label: 'Study rooms', icon: GraduationCap },
+  { id: 'challenges', label: 'Duels', icon: Swords },
+  { id: 'library', label: 'Question bank', icon: LibraryBig },
+  { id: 'profile', label: 'Profile', icon: UserRound }
+];
 
-  const navItems: { id: MainNavView; label: string }[] = [
-    { id: 'dashboard', label: 'Dashboard' },
-    { id: 'syllabus', label: 'Syllabus' },
-    { id: 'trends', label: 'Trends' },
-    { id: 'study_rooms', label: 'Study Rooms' },
-    { id: 'challenges', label: 'Duels' },
-    { id: 'library', label: 'Question Bank' },
-    { id: 'profile', label: 'Profile' }
-  ];
+const pageTitles: Record<MainNavView, string> = {
+  dashboard: 'Your study space',
+  library: 'Question library',
+  create_test: 'Build a practice test',
+  syllabus: 'Syllabus tracker',
+  trends: 'Study insights',
+  study_rooms: 'Study rooms',
+  challenges: 'Mock test duels',
+  profile: 'Your profile'
+};
 
-  const handleNavClick = (view: MainNavView) => {
+export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, onQuickStartTest }) => {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const navigate = (view: MainNavView) => {
     onNavigate(view);
     setMobileMenuOpen(false);
   };
+  const mobileItems = [
+    navItems[0],
+    navItems[1],
+    { id: 'create_test' as MainNavView, label: 'Practice', icon: Target },
+    navItems[5],
+    navItems[6]
+  ];
 
   return (
-    <header className="bg-white border-b border-slate-200/80 sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-15">
-          {/* Left: Brand + Breadcrumb + Engine Tag */}
-          <div className="flex items-center space-x-3 sm:space-x-4">
-            {/* Minimal Brand Logo */}
-            <div
-              onClick={() => handleNavClick('dashboard')}
-              className="flex items-center space-x-2 cursor-pointer shrink-0"
-            >
-              <div className="w-7 h-7 rounded-lg bg-black text-white flex items-center justify-center font-black text-xs shadow-xs">
-                <Hexagon className="w-4 h-4 fill-white text-black" />
-              </div>
-              <span className="text-sm font-extrabold text-slate-900 tracking-tight whitespace-nowrap">
-                <span className="underline decoration-2 underline-offset-4">zenneet</span>
+    <>
+      <header className="z-navbar sticky top-0 z-40 border-b border-white/80 bg-[#fbfcf8]/85 backdrop-blur-xl">
+        <div className="mx-auto flex h-[68px] max-w-[1440px] items-center justify-between px-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-5">
+            <button onClick={() => navigate('dashboard')} className="group flex shrink-0 items-center gap-2.5" aria-label="Go to home">
+              <span className="relative flex h-9 w-9 items-center justify-center rounded-[13px] bg-slate-950 text-lime-300 shadow-[0_5px_14px_rgba(15,23,42,0.18)] transition group-hover:-rotate-6 group-hover:scale-105">
+                <Hexagon className="h-[19px] w-[19px] fill-current stroke-[2.4]" />
+                <span className="absolute h-1.5 w-1.5 rounded-full bg-white" />
               </span>
-            </div>
-
-            {/* Subtle Divider */}
-            <div className="hidden sm:block h-4 w-px bg-slate-200" />
-
-            {/* Breadcrumb Path */}
-            <div className="hidden md:flex items-center space-x-1.5 text-xs text-slate-500 font-medium">
-              <span className="hover:text-slate-800 cursor-pointer" onClick={() => handleNavClick('dashboard')}>
-                <span className="underline decoration-1 underline-offset-2">zenneet</span>
-              </span>
-              <ChevronRight className="w-3 h-3 text-slate-400" />
-              <span className="text-slate-900 font-semibold">
-                {currentView === 'create_test'
-                  ? 'Create CBT Mock'
-                  : currentView === 'library'
-                  ? 'Question Bank'
-                  : currentView === 'syllabus'
-                  ? 'Syllabus Tracker'
-                  : currentView === 'trends'
-                  ? 'Trend Analytics'
-                  : currentView === 'study_rooms'
-                  ? 'Study Rooms'
-                  : currentView === 'challenges'
-                  ? 'Mock Test Duels'
-                  : currentView === 'profile'
-                  ? 'Student Profile & Performance'
-                  : 'Overview'}
-              </span>
-            </div>
-
-            {/* Adaptive Engine Badge */}
-            <div className="hidden lg:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200/70">
-              <span className="underline mr-1">zenneet</span> Adaptive Engine
+              <span className="text-[17px] font-black tracking-[-0.065em] text-slate-950">zenneet<span className="text-lime-600">.</span></span>
+            </button>
+            <span className="hidden h-7 w-px bg-slate-200 sm:block" />
+            <div className="hidden min-w-0 sm:block">
+              <div className="text-[9px] font-bold uppercase tracking-[0.17em] text-slate-400">Your learning companion</div>
+              <div className="mt-0.5 truncate text-xs font-bold text-slate-700">{pageTitles[currentView]}</div>
             </div>
           </div>
 
-          {/* Center/Right: Navigation Links */}
-          <div className="hidden md:flex items-center space-x-6">
-            <nav className="flex items-center space-x-6 text-xs font-semibold">
-              {navItems.map((item) => {
-                const isActive = currentView === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => handleNavClick(item.id)}
-                    className={`transition-colors whitespace-nowrap py-1 relative ${
-                      isActive
-                        ? 'text-slate-950 font-bold'
-                        : 'text-slate-500 hover:text-slate-900'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </nav>
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
+            {navItems.map((item) => {
+              const isActive = currentView === item.id;
+              return (
+                <button key={item.id} onClick={() => navigate(item.id)} className={`relative whitespace-nowrap rounded-full px-3 py-2 text-[11px] font-bold transition-colors ${isActive ? 'text-slate-950' : 'text-slate-500 hover:bg-white hover:text-slate-900'}`}>
+                  {isActive && <motion.span layoutId="zenneet-nav-active" className="absolute inset-0 rounded-full border border-lime-200 bg-lime-100/75" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
+                  <span className="relative z-10">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-            <div className="flex items-center space-x-2 pl-4 border-l border-slate-200">
-              <button
-                type="button"
-                onClick={() => handleNavClick('create_test')}
-                className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
-                title="Mock Studio Settings"
-              >
-                <Sliders className="w-4 h-4" />
-              </button>
-
-              <div className="w-7 h-7 rounded-full bg-slate-900 text-white flex items-center justify-center text-xs font-bold shadow-xs">
-                <User className="w-3.5 h-3.5" />
-              </div>
-            </div>
-          </div>
-
-          {/* Mobile Hamburger */}
-          <div className="md:hidden flex items-center">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-1.5 rounded-md text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition"
-              aria-label="Toggle navigation"
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          <div className="flex items-center gap-2">
+            <button onClick={() => (onQuickStartTest ? onQuickStartTest() : navigate('create_test'))} className="hidden items-center gap-2 rounded-full bg-slate-950 px-4 py-2.5 text-[11px] font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-lime-800 sm:inline-flex">
+              <Target className="h-3.5 w-3.5 text-lime-300" /> Start a session
+            </button>
+            <button onClick={() => navigate('profile')} className={`hidden h-9 w-9 items-center justify-center rounded-full border transition sm:flex ${currentView === 'profile' ? 'border-lime-300 bg-lime-100 text-lime-900' : 'border-slate-200 bg-white text-slate-600 hover:border-lime-200 hover:text-lime-800'}`} aria-label="Open profile">
+              <UserRound className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={() => setMobileMenuOpen((value) => !value)} className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-lime-200 lg:hidden" aria-label="Toggle navigation">
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Mobile Menu Drawer */}
-      {mobileMenuOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-1.5 text-xs">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => handleNavClick(item.id)}
-              className={`w-full text-left py-2.5 px-3 rounded-lg font-semibold transition ${
-                currentView === item.id
-                  ? 'bg-black text-white font-bold'
-                  : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </header>
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden border-t border-slate-100 bg-[#fbfcf8] lg:hidden">
+              <div className="grid grid-cols-2 gap-2 px-4 py-4 sm:grid-cols-3">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = currentView === item.id;
+                  return <button key={item.id} onClick={() => navigate(item.id)} className={`flex items-center gap-2 rounded-xl px-3 py-3 text-left text-xs font-bold transition ${active ? 'bg-lime-100 text-lime-950' : 'bg-white text-slate-600 hover:bg-slate-100'}`}><Icon className="h-4 w-4" />{item.label}</button>;
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </header>
+
+      {/* Mobile thumb-friendly dock */}
+      <nav className="z-mobile-dock fixed inset-x-3 bottom-3 z-50 flex items-center justify-around rounded-[22px] border border-white/90 bg-white/90 px-2 py-2 shadow-[0_12px_40px_rgba(15,23,42,0.16)] backdrop-blur-xl lg:hidden" aria-label="Mobile navigation">
+        {mobileItems.map((item) => {
+          const Icon = item.icon;
+          const active = currentView === item.id;
+          const isPractice = item.id === 'create_test';
+          if (isPractice) {
+            return <button key={item.id} onClick={() => navigate(item.id)} className="-mt-6 flex h-[54px] w-[58px] flex-col items-center justify-center rounded-[19px] bg-lime-400 text-slate-950 shadow-[0_8px_20px_rgba(132,204,22,0.32)] transition active:scale-95"><Icon className="h-5 w-5" /><span className="mt-0.5 text-[8px] font-extrabold">Practice</span></button>;
+          }
+          return <button key={item.id} onClick={() => navigate(item.id)} className={`flex min-w-[48px] flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 transition ${active ? 'text-lime-800' : 'text-slate-400 hover:text-slate-700'}`}><Icon className={`h-[18px] w-[18px] ${active ? 'stroke-[2.5]' : ''}`} /><span className={`text-[8px] font-bold ${active ? 'text-lime-800' : 'text-slate-400'}`}>{item.label}</span></button>;
+        })}
+      </nav>
+    </>
   );
 };
