@@ -9,9 +9,10 @@ import { CreateTest } from './components/CreateTest';
 import { Dashboard } from './components/Dashboard';
 import { MainNavView, Navbar } from './components/Navbar';
 import { PreExamInstructions } from './components/PreExamInstructions';
-import { QuestionDetails } from './components/QuestionDetails';
-import { QuestionLibrary } from './components/QuestionLibrary';
 import { TestResults } from './components/TestResults';
+import { QuizModeView } from './components/QuizModeView';
+import { MistakeRevisionView } from './components/MistakeRevisionView';
+import type { QuizSubject } from './services/chapterQuizService';
 import { SyllabusTrackerView } from './components/syllabus/SyllabusTrackerView';
 import { TrendAnalyticsView } from './components/trend/TrendAnalyticsView';
 import { StudyRoomsView } from './components/chat/StudyRoomsView';
@@ -22,10 +23,8 @@ import {
   submitAndScoreCbtTest
 } from './services/questionBankService';
 import {
-  CbtTestConfig,
   CbtTestResult,
   CbtTestSession,
-  QuestionBankRecord,
   QuestionCBTStatus,
   Subject
 } from './types';
@@ -34,9 +33,8 @@ export default function App() {
   // Navigation view state
   const [currentView, setCurrentView] = useState<MainNavView>('dashboard');
 
-  // Currently inspected question for Question Details screen
-  const [selectedQuestion, setSelectedQuestion] = useState<QuestionBankRecord | null>(null);
-  const [libraryInitialSubject, setLibraryInitialSubject] = useState<string>('All');
+  // Optional subject/chapter preset when Quiz Mode is opened from another module.
+  const [quizPreset, setQuizPreset] = useState<{ examSource?: 'NEET' | 'JEE_MAIN'; subject?: QuizSubject; chapterName?: string } | null>(null);
 
   // Pre-exam instructions session state
   const [pendingInstructionSession, setPendingInstructionSession] = useState<CbtTestSession | null>(null);
@@ -55,26 +53,15 @@ export default function App() {
   // Start CBT Examination
   const handleStartExam = (session: CbtTestSession) => {
     setActiveTestResult(null);
-    setSelectedQuestion(null);
     setPendingInstructionSession(session);
   };
 
-  const handleStartChapterPractice = async (subject: Subject, chapter: string) => {
-    try {
-      const session = await generateCbtTestSession({
-        title: `${chapter} Practice Set`,
-        exam: 'NEET',
-        subject: subject,
-        selectedChapters: [chapter],
-        difficulty: 'Medium',
-        questionCount: 15,
-        durationMinutes: 30,
-        mode: 'chapterwise'
-      });
-      handleStartExam(session);
-    } catch (err: any) {
-      setErrorBanner(err.message || 'Failed to generate practice session.');
-    }
+  // Syllabus and Trends chapter actions open untimed Quiz Mode with the
+  // selected subject/chapter prefilled. The NTA CBT engine remains separate.
+  const handleStartChapterPractice = (subject: Subject, chapter: string, examSource: 'NEET' | 'JEE_MAIN' = 'NEET') => {
+    setQuizPreset({ examSource, subject: subject.toUpperCase() as QuizSubject, chapterName: chapter });
+    setActiveTestResult(null);
+    setCurrentView('quiz');
   };
 
   // Submit and Score CBT Exam
@@ -210,7 +197,7 @@ export default function App() {
           currentView={currentView}
           onNavigate={(view) => {
             setActiveTestResult(null);
-            if (view === 'library') setLibraryInitialSubject('All');
+            if (view !== 'quiz') setQuizPreset(null);
             setCurrentView(view);
           }}
         />
@@ -234,46 +221,24 @@ export default function App() {
     );
   }
 
-  // 3. SCREEN: Question Details
-  if (selectedQuestion) {
-    return (
-      <div className="z-app-shell min-h-screen flex flex-col font-sans">
-        <Navbar
-          currentView="library"
-          onNavigate={(view) => {
-            setSelectedQuestion(null);
-            if (view === 'library') setLibraryInitialSubject('All');
-            setCurrentView(view);
-          }}
-        />
-        <main className="flex-1 py-5 pb-28 md:pb-8 sm:py-7">
-          <QuestionDetails
-            question={selectedQuestion}
-            onBack={() => setSelectedQuestion(null)}
-          />
-        </main>
-      </div>
-    );
-  }
-
   // 4. Default Application Views with Navbar
   return (
     <div className="z-app-shell min-h-screen flex flex-col font-sans">
       <Navbar
         currentView={currentView}
         onNavigate={(view) => {
-          if (view === 'library') setLibraryInitialSubject('All');
+          if (view !== 'quiz') setQuizPreset(null);
           setCurrentView(view);
         }}
-        onQuickStartTest={() => setCurrentView('create_test')}
+        onQuickStartTest={() => { setQuizPreset(null); setCurrentView('create_test'); }}
       />
 
       <main className="flex-1 py-5 pb-28 md:pb-8 sm:py-7">
         {currentView === 'dashboard' && (
           <Dashboard
-            onNavigateToLibrary={(subject) => {
-              setLibraryInitialSubject(subject || 'All');
-              setCurrentView('library');
+            onNavigateToQuiz={(subject) => {
+              setQuizPreset(subject ? { subject: subject.toUpperCase() as QuizSubject } : null);
+              setCurrentView('quiz');
             }}
             onNavigateToCreateTest={() => setCurrentView('create_test')}
             onStartExam={handleStartExam}
@@ -288,19 +253,22 @@ export default function App() {
           />
         )}
 
-        {currentView === 'library' && (
-          <QuestionLibrary
-            initialSubject={libraryInitialSubject}
-            onSelectQuestion={(q) => setSelectedQuestion(q)}
+        {currentView === 'quiz' && (
+          <QuizModeView
+            initialExamSource={quizPreset?.examSource}
+            initialSubject={quizPreset?.subject}
+            initialChapterName={quizPreset?.chapterName}
           />
         )}
+
+        {currentView === 'revision' && <MistakeRevisionView />}
 
         {currentView === 'create_test' && (
           <CreateTest
             onStartExam={handleStartExam}
-            onNavigateToLibrary={(subject) => {
-              setLibraryInitialSubject(subject || 'All');
-              setCurrentView('library');
+            onNavigateToQuiz={() => {
+              setQuizPreset(null);
+              setCurrentView('quiz');
             }}
           />
         )}

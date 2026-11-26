@@ -8,10 +8,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   BookOpen,
+  Brain,
   GraduationCap,
   Hexagon,
   House,
-  LibraryBig,
   Menu,
   Swords,
   Target,
@@ -21,7 +21,8 @@ import {
 
 export type MainNavView =
   | 'dashboard'
-  | 'library'
+  | 'quiz'
+  | 'revision'
   | 'create_test'
   | 'syllabus'
   | 'trends'
@@ -41,13 +42,15 @@ const navItems: { id: MainNavView; label: string; icon: React.ElementType }[] = 
   { id: 'trends', label: 'Insights', icon: Activity },
   { id: 'study_rooms', label: 'Study rooms', icon: GraduationCap },
   { id: 'challenges', label: 'Duels', icon: Swords },
-  { id: 'library', label: 'Question bank', icon: LibraryBig },
+  { id: 'quiz', label: 'Quiz Mode', icon: Target },
+  { id: 'revision', label: 'Mistakes', icon: Brain },
   { id: 'profile', label: 'Profile', icon: UserRound }
 ];
 
 const pageTitles: Record<MainNavView, string> = {
   dashboard: 'Your study space',
-  library: 'Question library',
+  quiz: 'Chapter-wise quiz practice',
+  revision: 'Mistake revision queue',
   create_test: 'Build a practice test',
   syllabus: 'Syllabus tracker',
   trends: 'Study insights',
@@ -63,11 +66,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, onQuick
     setMobileMenuOpen(false);
   };
   const mobileItems = [
-    navItems[0],
-    navItems[1],
+    navItems.find((item) => item.id === 'dashboard')!,
+    navItems.find((item) => item.id === 'syllabus')!,
     { id: 'create_test' as MainNavView, label: 'Practice', icon: Target },
-    navItems[5],
-    navItems[6]
+    navItems.find((item) => item.id === 'revision')!,
+    navItems.find((item) => item.id === 'profile')!
   ];
 
   return (

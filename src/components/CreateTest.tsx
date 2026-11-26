@@ -32,12 +32,12 @@ import {
 
 interface CreateTestProps {
   onStartExam: (session: CbtTestSession) => void;
-  onNavigateToLibrary: () => void;
+  onNavigateToQuiz: () => void;
 }
 
 export const CreateTest: React.FC<CreateTestProps> = ({
   onStartExam,
-  onNavigateToLibrary
+  onNavigateToQuiz
 }) => {
   // Test configuration state
   const [exam, setExam] = useState<'NEET' | 'JEE Main'>('NEET');
@@ -550,10 +550,10 @@ export const CreateTest: React.FC<CreateTestProps> = ({
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4">
           <button
             type="button"
-            onClick={onNavigateToLibrary}
+            onClick={onNavigateToQuiz}
             className="text-xs font-semibold text-slate-500 hover:text-slate-950 underline transition order-2 sm:order-1"
           >
-            Review question archives in Question Bank →
+            Practise chapters in Quiz Mode →
           </button>
 
           <button

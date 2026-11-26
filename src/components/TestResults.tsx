@@ -100,6 +100,15 @@ export const TestResults: React.FC<TestResultsProps> = ({
       {/* 2. Hero Scoreboard & Key Metrics */}
       <ResultSummary session={session} result={result} />
 
+      {wrongIds.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-2xl border border-lime-200 bg-lime-50/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-xs leading-5 text-lime-950">
+            <strong>{wrongIds.length} incorrect {wrongIds.length === 1 ? 'answer was' : 'answers were'} saved automatically</strong> to Mistake Revision. Your first review is scheduled for tomorrow.
+          </div>
+          <span className="shrink-0 text-[10px] font-black uppercase tracking-wider text-lime-800">Spaced revision enabled</span>
+        </div>
+      )}
+
       {/* 3. Subject-Wise Performance Hierarchy */}
       <SubjectPerformanceCard evaluations={result.evaluations} result={result} />
 

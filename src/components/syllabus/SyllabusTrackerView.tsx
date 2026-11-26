@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { BookOpen, CheckCircle, Clock, Search, Filter, Play, Award, Layers } from 'lucide-react';
+import { BookOpen, CheckCircle, Clock, Search, Play, Award, Layers, ChevronDown, ChevronRight } from 'lucide-react';
 import { Subject } from '../../types';
 
 interface ChapterProgressItem {
@@ -138,6 +138,7 @@ interface SyllabusTrackerViewProps {
 
 export const SyllabusTrackerView: React.FC<SyllabusTrackerViewProps> = ({ onStartPractice }) => {
   const [selectedSubject, setSelectedSubject] = useState<string>('ALL');
+  const [openSubjects, setOpenSubjects] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [progressMap, setProgressMap] = useState<Record<string, { theory: string; pyq: string; samples: string }>>({});
 
@@ -288,46 +289,67 @@ export const SyllabusTrackerView: React.FC<SyllabusTrackerViewProps> = ({ onStar
       </div>
 
       {/* Filters & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          {['ALL', 'Physics', 'Chemistry', 'Botany', 'Zoology'].map((subj) => (
-            <button
-              key={subj}
-              onClick={() => setSelectedSubject(subj)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
-                selectedSubject === subj
-                  ? 'bg-black text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {subj}
-            </button>
-          ))}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <label htmlFor="syllabus-subject-filter" className="shrink-0 text-[11px] font-bold text-slate-500">Subject</label>
+          <select
+            id="syllabus-subject-filter"
+            value={selectedSubject}
+            onChange={(e) => {
+              const next = e.target.value;
+              setSelectedSubject(next);
+              if (next !== 'ALL') setOpenSubjects((previous) => previous.includes(next) ? previous : [...previous, next]);
+            }}
+            className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-lime-400"
+          >
+            <option value="ALL">All subjects</option>
+            {DEFAULT_NEET_CHAPTERS.map((section) => <option key={section.subject} value={section.subject}>{section.subject}</option>)}
+          </select>
+          <span className="hidden text-[10px] text-slate-400 sm:inline">Expand a subject to see its chapters</span>
         </div>
 
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full sm:w-80">
           <Search className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
           <input
             type="text"
             placeholder="Search chapters..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-black/10"
+            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-lime-200"
           />
         </div>
       </div>
 
-      {/* Chapter Cards List */}
-      <div className="space-y-8">
-        {filteredSections.map((sec) => (
-          <div key={sec!.subject} className="space-y-4">
-            <div className="flex items-center space-x-3 pb-2 border-b border-slate-200">
-              <span className="w-3 h-3 rounded-full bg-black" />
-              <h2 className="text-lg font-bold font-editorial-serif text-slate-950">{sec!.subject}</h2>
-              <span className="text-xs font-mono text-slate-400">({sec!.chapters.length} Chapters)</span>
-            </div>
+      {/* Subject accordions keep the syllabus compact until a section is opened. */}
+      <div className="space-y-3">
+        {filteredSections.map((sec) => {
+          const subjectKey = sec!.subject;
+          const isOpen = searchQuery.trim().length > 0 || openSubjects.includes(subjectKey);
+          const subjectChapters = DEFAULT_NEET_CHAPTERS.find((section) => section.subject === subjectKey)?.chapters || [];
+          const subjectDone = subjectChapters.filter((chapter) => {
+            const key = `${subjectKey}_${chapter}`.toLowerCase().replace(/\s+/g, '_');
+            const progress = progressMap[key] || { theory: 'not_started', pyq: 'not_started', samples: 'not_started' };
+            return progress.theory === 'completed' && progress.pyq === 'completed' && progress.samples === 'completed';
+          }).length;
+          return (
+          <div key={subjectKey} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <button
+              type="button"
+              onClick={() => setOpenSubjects((previous) => previous.includes(subjectKey) ? previous.filter((item) => item !== subjectKey) : [...previous, subjectKey])}
+              aria-expanded={isOpen}
+              className="flex w-full items-center gap-4 px-4 py-4 text-left transition hover:bg-slate-50 sm:px-5"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-lime-100 text-lime-800"><BookOpen className="h-4 w-4" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-950">{subjectKey}</span><span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-500">{subjectChapters.length} chapters</span><span className="text-[10px] text-slate-400">{subjectDone} mastered</span></span>
+                <span className="mt-2 block h-1.5 max-w-xs overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-lime-400" style={{ width: `${subjectChapters.length ? subjectDone / subjectChapters.length * 100 : 0}%` }} /></span>
+              </span>
+              <span className="text-[10px] font-semibold text-slate-400">{isOpen ? 'Hide chapters' : 'Show chapters'}</span>
+              {isOpen ? <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" /> : <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />}
+            </button>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {isOpen && <div className="border-t border-slate-100 bg-slate-50/50 p-3 sm:p-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {sec!.chapters.map((ch) => {
                 const key = `${sec!.subject}_${ch}`.toLowerCase().replace(/\s+/g, '_');
                 const item = progressMap[key] || { theory: 'not_started', pyq: 'not_started', samples: 'not_started' };
@@ -412,8 +434,10 @@ export const SyllabusTrackerView: React.FC<SyllabusTrackerViewProps> = ({ onStar
                 );
               })}
             </div>
+            </div>}
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

@@ -40,7 +40,7 @@ import { CbtTestSession } from '../types';
 
 interface DashboardProps {
   onNavigateToCreateTest: () => void;
-  onNavigateToLibrary: (subject?: string) => void;
+  onNavigateToQuiz: (subject?: string) => void;
   onStartExam: (session: CbtTestSession) => void;
   onViewPastResult: (session: CbtTestSession) => void;
 }
@@ -89,7 +89,7 @@ const colorClasses: Record<string, { icon: string; bar: string; pill: string; gl
 
 export const Dashboard: React.FC<DashboardProps> = ({
   onNavigateToCreateTest,
-  onNavigateToLibrary,
+  onNavigateToQuiz,
   onStartExam,
   onViewPastResult
 }) => {
@@ -195,7 +195,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   ];
 
   const statCards = [
-    { label: 'Questions in your library', value: loadingOverview ? '—' : number(overview?.totalQuestions || 0), detail: 'NEET + JEE Main', icon: LibraryBig, tone: 'lime' },
+    { label: 'Practice questions available', value: loadingOverview ? '—' : number(overview?.totalQuestions || 0), detail: 'NEET + JEE Main', icon: LibraryBig, tone: 'lime' },
     { label: 'Questions practised', value: number(questionsPractised), detail: 'From your saved tests', icon: BookOpen, tone: 'sky' },
     { label: 'Mock tests completed', value: number(pastTests.length), detail: 'Your practice history', icon: Check, tone: 'violet' },
     { label: 'Best score', value: bestScore ? number(bestScore) : '—', detail: averageAccuracy ? `${averageAccuracy}% average accuracy` : 'Your next milestone', icon: Trophy, tone: 'amber' }
@@ -245,8 +245,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <motion.button whileHover={{ y: -2, scale: 1.02 }} whileTap={{ scale: 0.98 }} onClick={onNavigateToCreateTest} className="inline-flex items-center gap-2 rounded-xl bg-slate-950 px-4 py-3 text-xs font-bold text-white shadow-lg shadow-lime-900/15 transition hover:bg-slate-800">
                     <Play className="h-3.5 w-3.5 fill-current" /> Build a study test <ArrowRight className="h-3.5 w-3.5" />
                   </motion.button>
-                  <motion.button whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }} onClick={onNavigateToLibrary} className="inline-flex items-center gap-2 rounded-xl border border-lime-900/10 bg-white/45 px-4 py-3 text-xs font-bold text-lime-950 transition hover:bg-white/65">
-                    Explore library <ArrowUpRight className="h-3.5 w-3.5" />
+                  <motion.button whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }} onClick={() => onNavigateToQuiz()} className="inline-flex items-center gap-2 rounded-xl border border-lime-900/10 bg-white/45 px-4 py-3 text-xs font-bold text-lime-950 transition hover:bg-white/65">
+                    Open Quiz Mode <ArrowUpRight className="h-3.5 w-3.5" />
                   </motion.button>
                 </div>
               </div>
@@ -287,11 +287,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <motion.section className="z-soft-card rounded-[26px] border border-white bg-white p-5 sm:p-6" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.22, duration: 0.5 }}>
             <div className="mb-5 flex items-end justify-between gap-3">
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-lime-700">Your learning library</div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-lime-700">Chapter-wise practice</div>
                 <h2 className="mt-1 text-xl font-extrabold tracking-[-0.04em] text-slate-900">Pick up a subject</h2>
                 <p className="mt-1 text-xs text-slate-500">Jump straight into questions from your subject pool.</p>
               </div>
-              <button onClick={onNavigateToLibrary} className="hidden items-center gap-1 text-xs font-bold text-lime-800 transition hover:text-lime-950 sm:inline-flex">View all <ArrowRight className="h-3.5 w-3.5" /></button>
+              <button onClick={() => onNavigateToQuiz()} className="hidden items-center gap-1 text-xs font-bold text-lime-800 transition hover:text-lime-950 sm:inline-flex">Open Quiz Mode <ArrowRight className="h-3.5 w-3.5" /></button>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {subjectMeta.map((subject, index) => {
@@ -302,7 +302,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 return (
                   <motion.button
                     key={subject.key}
-                    onClick={() => onNavigateToLibrary(subject.title)}
+                    onClick={() => onNavigateToQuiz(subject.title)}
                     whileHover={{ y: -3, scale: 1.01 }} whileTap={{ scale: 0.99 }}
                     className={`group relative overflow-hidden rounded-[20px] border border-slate-100 bg-gradient-to-br ${style.glow} to-white p-4 text-left transition hover:border-slate-200 hover:shadow-md`}
                   >
@@ -322,7 +322,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 );
               })}
             </div>
-            <button onClick={onNavigateToLibrary} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 py-3 text-xs font-bold text-slate-600 transition hover:border-lime-200 hover:bg-lime-50 hover:text-lime-900 sm:hidden">Browse question library <ArrowRight className="h-3.5 w-3.5" /></button>
+            <button onClick={() => onNavigateToQuiz()} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 py-3 text-xs font-bold text-slate-600 transition hover:border-lime-200 hover:bg-lime-50 hover:text-lime-900 sm:hidden">Browse chapters in Quiz Mode <ArrowRight className="h-3.5 w-3.5" /></button>
           </motion.section>
         </div>
 
@@ -376,9 +376,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <span className="min-w-0 flex-1"><span className="block text-xs font-extrabold text-slate-800">Build a custom test</span><span className="mt-0.5 block text-[10px] text-slate-400">Choose subject, chapters and difficulty</span></span>
                 <ArrowRight className="h-4 w-4 text-slate-300 transition group-hover:text-lime-800" />
               </motion.button>
-              <motion.button whileHover={{ x: 3 }} onClick={onNavigateToLibrary} className="group flex w-full items-center gap-3 rounded-2xl border border-slate-100 bg-slate-50/80 p-3 text-left transition hover:border-sky-200 hover:bg-sky-50/60">
+              <motion.button whileHover={{ x: 3 }} onClick={() => onNavigateToQuiz()} className="group flex w-full items-center gap-3 rounded-2xl border border-slate-100 bg-slate-50/80 p-3 text-left transition hover:border-sky-200 hover:bg-sky-50/60">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-sky-800"><LibraryBig className="h-5 w-5" /></span>
-                <span className="min-w-0 flex-1"><span className="block text-xs font-extrabold text-slate-800">Explore question bank</span><span className="mt-0.5 block text-[10px] text-slate-400">Find a PYQ or revise a chapter</span></span>
+                <span className="min-w-0 flex-1"><span className="block text-xs font-extrabold text-slate-800">Explore Quiz Mode</span><span className="mt-0.5 block text-[10px] text-slate-400">Practise questions chapter by chapter</span></span>
                 <ArrowRight className="h-4 w-4 text-slate-300 transition group-hover:text-sky-800" />
               </motion.button>
             </div>

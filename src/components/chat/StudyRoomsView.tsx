@@ -3,273 +3,322 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, Users, Send, Plus, Shield, Hash, Sparkles, AlertCircle } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle, ArrowUpRight, Hash, Loader2, MessageSquare, Plus,
+  RefreshCw, Send, Users, X
+} from 'lucide-react';
+import { getCurrentUserId } from '../../services/auth';
+import {
+  createStudyRoom,
+  fetchStudyRoomMessages,
+  fetchStudyRooms,
+  joinStudyRoom,
+  sendStudyRoomMessage,
+  StudyRoom,
+  StudyRoomMessage
+} from '../../services/socialService';
 
-interface ChatMessage {
-  id: string;
-  roomId: string;
-  senderName: string;
-  text: string;
-  timestamp: number;
+const ROOM_CATEGORIES = ['General', 'Physics', 'Chemistry', 'Botany', 'Zoology'];
+
+function formatMessageTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
-
-interface StudyRoom {
-  id: string;
-  name: string;
-  category: string;
-  description: string;
-  membersCount: number;
-}
-
-const DEFAULT_STUDY_ROOMS: StudyRoom[] = [
-  { id: 'room_general', name: 'General NEET Discussion', category: 'General', description: 'Strategy, motivation, exam updates, and peer support.', membersCount: 142 },
-  { id: 'room_physics', name: 'Physics Doubt Solving', category: 'Physics', description: 'Mechanics, Electrodynamics, Optics, and Modern Physics.', membersCount: 98 },
-  { id: 'room_org_chem', name: 'Organic Chemistry Reactions', category: 'Chemistry', description: 'Name reactions, mechanisms, and reagents.', membersCount: 86 },
-  { id: 'room_inorg_chem', name: 'Inorganic Chemistry & NCERT', category: 'Chemistry', description: 'Periodic table, chemical bonding, coordination compounds.', membersCount: 112 },
-  { id: 'room_botany', name: 'Botany & Genetics Masterclass', category: 'Botany', description: 'Genetics, plant physiology, and morphology notes.', membersCount: 124 },
-  { id: 'room_zoology', name: 'Zoology Human Physiology', category: 'Zoology', description: 'Circulatory, nervous, and endocrine systems.', membersCount: 135 }
-];
 
 export const StudyRoomsView: React.FC = () => {
-  const [rooms, setRooms] = useState<StudyRoom[]>(DEFAULT_STUDY_ROOMS);
-  const [activeRoomId, setActiveRoomId] = useState<string>('room_general');
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [inputText, setInputText] = useState<string>('');
-  const [userName, setUserName] = useState<string>('NEET Aspirant');
-  const [newRoomName, setNewRoomName] = useState<string>('');
-  const [newRoomCategory, setNewRoomCategory] = useState<string>('General');
-  const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [rooms, setRooms] = useState<StudyRoom[]>([]);
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<StudyRoomMessage[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string>('');
+  const [inputText, setInputText] = useState('');
+  const [loadingRooms, setLoadingRooms] = useState(true);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newRoomName, setNewRoomName] = useState('');
+  const [newRoomCategory, setNewRoomCategory] = useState('General');
+  const [newRoomDescription, setNewRoomDescription] = useState('');
+  const [creatingRoom, setCreatingRoom] = useState(false);
 
-  // Load chat messages from localStorage
-  useEffect(() => {
+  const activeRoom = useMemo(
+    () => rooms.find((room) => room.id === activeRoomId) || null,
+    [rooms, activeRoomId]
+  );
+
+  const loadRooms = useCallback(async (keepSelection = true) => {
+    setLoadingRooms(true);
+    setError(null);
     try {
-      const saved = localStorage.getItem('zenneet_study_rooms_messages_v1');
-      if (saved) {
-        setMessages(JSON.parse(saved));
-      } else {
-        // Initial welcome messages
-        const initial: ChatMessage[] = [
-          { id: 'm1', roomId: 'room_general', senderName: 'Dr. Manish (Mentor)', text: 'Welcome everyone to the zenneet study rooms! Feel free to discuss doubts and share high-yield notes.', timestamp: Date.now() - 3600000 },
-          { id: 'm2', roomId: 'room_physics', senderName: 'Aarav Sharma', text: 'Does anyone have a clean shortcut for rotational motion moment of inertia problems?', timestamp: Date.now() - 1800000 }
-        ];
-        setMessages(initial);
-        localStorage.setItem('zenneet_study_rooms_messages_v1', JSON.stringify(initial));
-      }
-    } catch (e) {
-      console.warn('Failed to load chat history', e);
+      const [roomRows, userId] = await Promise.all([fetchStudyRooms(), getCurrentUserId()]);
+      setRooms(roomRows);
+      setCurrentUserId(userId);
+      const selectedStillExists = keepSelection && roomRows.some((room) => room.id === activeRoomId);
+      if (!selectedStillExists) setActiveRoomId(roomRows[0]?.id || null);
+    } catch (err: any) {
+      setError(err?.message || 'Could not load study rooms.');
+      setRooms([]);
+      setActiveRoomId(null);
+    } finally {
+      setLoadingRooms(false);
+    }
+  }, [activeRoomId]);
+
+  const loadMessages = useCallback(async (roomId: string, silent = false) => {
+    if (!silent) setLoadingMessages(true);
+    try {
+      const rows = await fetchStudyRoomMessages(roomId);
+      setMessages(rows);
+    } catch (err: any) {
+      if (!silent) setError(err?.message || 'Could not load messages.');
+    } finally {
+      if (!silent) setLoadingMessages(false);
     }
   }, []);
 
-  // Auto scroll
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, activeRoomId]);
+    void loadRooms(false);
+  }, []);
 
-  const activeRoom = rooms.find((r) => r.id === activeRoomId) || rooms[0];
-  const activeMessages = messages.filter((m) => m.roomId === activeRoomId);
+  useEffect(() => {
+    setMessages([]);
+    setError(null);
+    if (!activeRoom?.isJoined) return;
+    void loadMessages(activeRoom.id);
+    // Poll the RPC instead of exposing chat tables to direct client SELECTs.
+    const pollId = window.setInterval(() => void loadMessages(activeRoom.id, true), 7000);
+    return () => window.clearInterval(pollId);
+  }, [activeRoom?.id, activeRoom?.isJoined, loadMessages]);
 
-  const handleSendMessage = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputText.trim()) return;
+  const handleSelectRoom = (room: StudyRoom) => {
+    setActiveRoomId(room.id);
+    setError(null);
+  };
 
-    const newMsg: ChatMessage = {
-      id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      roomId: activeRoomId,
-      senderName: userName || 'NEET Aspirant',
-      text: inputText.trim(),
-      timestamp: Date.now()
-    };
-
-    const updated = [...messages, newMsg];
-    setMessages(updated);
-    setInputText('');
+  const handleJoinRoom = async () => {
+    if (!activeRoom) return;
+    setJoining(true);
+    setError(null);
     try {
-      localStorage.setItem('zenneet_study_rooms_messages_v1', JSON.stringify(updated));
-    } catch (err) {
-      console.warn('Failed to save chat message', err);
+      await joinStudyRoom(activeRoom.id);
+      setRooms((previous) => previous.map((room) => room.id === activeRoom.id
+        ? { ...room, isJoined: true, membersCount: room.membersCount + 1 }
+        : room));
+      await loadMessages(activeRoom.id);
+    } catch (err: any) {
+      setError(err?.message || 'Could not join this room.');
+    } finally {
+      setJoining(false);
     }
   };
 
-  const handleCreateRoom = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newRoomName.trim()) return;
+  const handleSendMessage = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!activeRoom || !inputText.trim() || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      await sendStudyRoomMessage(activeRoom.id, inputText.trim());
+      setInputText('');
+      await loadMessages(activeRoom.id, true);
+    } catch (err: any) {
+      setError(err?.message || 'Message could not be sent.');
+    } finally {
+      setSending(false);
+    }
+  };
 
-    const newRoom: StudyRoom = {
-      id: `room_${Date.now()}`,
-      name: newRoomName.trim(),
-      category: newRoomCategory,
-      description: 'Peer study discussion room.',
-      membersCount: 1
-    };
-
-    setRooms([...rooms, newRoom]);
-    setActiveRoomId(newRoom.id);
-    setNewRoomName('');
-    setShowCreateModal(false);
+  const handleCreateRoom = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!newRoomName.trim() || creatingRoom) return;
+    setCreatingRoom(true);
+    setError(null);
+    try {
+      const createdRoomId = await createStudyRoom({
+        name: newRoomName.trim(),
+        category: newRoomCategory,
+        description: newRoomDescription.trim()
+      });
+      setShowCreateModal(false);
+      setNewRoomName('');
+      setNewRoomDescription('');
+      await loadRooms(false);
+      if (createdRoomId) setActiveRoomId(createdRoomId);
+    } catch (err: any) {
+      setError(err?.message || 'Could not create room.');
+    } finally {
+      setCreatingRoom(false);
+    }
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 font-sans">
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 h-[78vh] bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-        {/* Left Sidebar: Rooms List */}
-        <div className="lg:col-span-1 border-r border-slate-200 flex flex-col bg-slate-50/50">
-          <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-8 font-sans">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+        <div>
+          <span className="inline-flex items-center rounded-full bg-lime-100 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-lime-800">
+            Community
+          </span>
+          <h1 className="mt-3 font-editorial-serif text-2xl sm:text-3xl font-bold text-slate-950">Study Rooms</h1>
+          <p className="mt-1 text-sm text-slate-500">Real discussions from students. No sample users or pre-written messages.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreateModal(true)}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800"
+        >
+          <Plus className="h-4 w-4" /> Create room
+        </button>
+      </div>
+
+      {error && (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div className="grid min-h-[620px] grid-cols-1 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[300px_minmax(0,1fr)]">
+        <aside className="flex min-h-[260px] flex-col border-b border-slate-200 bg-slate-50/70 lg:border-b-0 lg:border-r">
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
             <div>
-              <h2 className="text-sm font-bold font-editorial-serif text-slate-950">Study Rooms</h2>
-              <span className="text-[10px] font-mono text-slate-400">Realtime Peer Community</span>
+              <h2 className="text-sm font-bold text-slate-950">Rooms</h2>
+              <p className="mt-0.5 text-[11px] text-slate-400">{rooms.length} public channels</p>
             </div>
             <button
               type="button"
-              onClick={() => setShowCreateModal(true)}
-              className="p-1.5 bg-black hover:bg-slate-800 text-white rounded-lg text-xs transition"
-              title="Create Study Room"
+              onClick={() => void loadRooms()}
+              disabled={loadingRooms}
+              aria-label="Refresh rooms"
+              className="rounded-lg p-2 text-slate-500 transition hover:bg-white hover:text-slate-900 disabled:opacity-50"
             >
-              <Plus className="w-4 h-4" />
+              <RefreshCw className={`h-4 w-4 ${loadingRooms ? 'animate-spin' : ''}`} />
             </button>
           </div>
-
-          <div className="flex-1 overflow-y-auto p-3 space-y-2">
-            {rooms.map((room) => {
-              const isActive = room.id === activeRoomId;
+          <div className="flex-1 space-y-2 overflow-y-auto p-3">
+            {loadingRooms ? (
+              <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Loading rooms</div>
+            ) : rooms.length === 0 ? (
+              <div className="px-3 py-8 text-center text-xs text-slate-500">No rooms are available right now.</div>
+            ) : rooms.map((room) => {
+              const selected = room.id === activeRoomId;
               return (
-                <button
-                  key={room.id}
-                  onClick={() => setActiveRoomId(room.id)}
-                  className={`w-full text-left p-3 rounded-xl transition flex flex-col space-y-1 border ${
-                    isActive
-                      ? 'bg-black text-white border-black shadow-xs'
-                      : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-200/80'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold truncate">{room.name}</span>
-                    <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${isActive ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'}`}>
-                      {room.category}
-                    </span>
-                  </div>
-                  <span className={`text-[11px] line-clamp-1 ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
-                    {room.description}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right 3 Cols: Active Chat Window */}
-        <div className="lg:col-span-3 flex flex-col bg-white">
-          {/* Chat Room Header */}
-          <div className="p-4 border-b border-slate-200 flex items-center justify-between shrink-0 bg-white">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 font-bold">
-                <Hash className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-950">{activeRoom.name}</h3>
-                <span className="text-xs text-slate-500">{activeRoom.description}</span>
-              </div>
-            </div>
-            <div className="flex items-center space-x-2 text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 font-mono">
-              <Users className="w-3.5 h-3.5 text-indigo-600" />
-              <span>{activeRoom.membersCount} Active Aspirants</span>
-            </div>
-          </div>
-
-          {/* Messages Feed */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-slate-50/30">
-            {activeMessages.map((msg) => {
-              const isMe = msg.senderName === (userName || 'NEET Aspirant');
-              return (
-                <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                  <div className="flex items-center space-x-2 mb-1 px-1">
-                    <span className="text-xs font-bold text-slate-900">{msg.senderName}</span>
-                    <span className="text-[10px] text-slate-400 font-mono">
-                      {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
-                  <div
-                    className={`max-w-md p-3.5 rounded-2xl text-xs leading-relaxed ${
-                      isMe
-                        ? 'bg-black text-white rounded-br-xs shadow-xs'
-                        : 'bg-white text-slate-800 border border-slate-200/80 rounded-bl-xs shadow-2xs'
-                    }`}
-                  >
-                    {msg.text}
-                  </div>
-                </div>
-              );
-            })}
-            <div ref={messagesEndRef} />
-          </div>
-
-          {/* Input Bar */}
-          <form onSubmit={handleSendMessage} className="p-4 border-t border-slate-200 bg-white flex items-center space-x-3 shrink-0">
-            <input
-              type="text"
-              placeholder="Type your message or doubt..."
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-black/10"
-            />
-            <button
-              type="submit"
-              className="px-5 py-3 bg-black hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm shrink-0"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>Send</span>
-            </button>
-          </form>
-        </div>
-      </div>
-
-      {/* Create Room Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <h3 className="text-lg font-bold font-editorial-serif text-slate-950">Create Study Room</h3>
-            <form onSubmit={handleCreateRoom} className="space-y-4 text-xs">
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">Room Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Inorganic Exceptions Club"
-                  value={newRoomName}
-                  onChange={(e) => setNewRoomName(e.target.value)}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
-                  required
-                />
-              </div>
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">Category</label>
-                <select
-                  value={newRoomCategory}
-                  onChange={(e) => setNewRoomCategory(e.target.value)}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
-                >
-                  <option value="General">General</option>
-                  <option value="Physics">Physics</option>
-                  <option value="Chemistry">Chemistry</option>
-                  <option value="Botany">Botany</option>
-                  <option value="Zoology">Zoology</option>
-                </select>
-              </div>
-              <div className="flex justify-end space-x-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 border border-slate-300 rounded-lg font-semibold text-slate-700"
+                  key={room.id}
+                  onClick={() => handleSelectRoom(room)}
+                  className={`w-full rounded-2xl border p-3.5 text-left transition ${selected
+                    ? 'border-slate-950 bg-slate-950 text-white shadow-sm'
+                    : 'border-transparent bg-white text-slate-800 hover:border-slate-200 hover:bg-white'}`}
                 >
-                  Cancel
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-bold">{room.name}</span>
+                    <span className={`rounded-md px-1.5 py-0.5 text-[9px] font-semibold ${selected ? 'bg-white/10 text-lime-200' : 'bg-slate-100 text-slate-500'}`}>{room.category}</span>
+                  </div>
+                  <p className={`mt-1.5 line-clamp-2 text-[11px] leading-relaxed ${selected ? 'text-slate-300' : 'text-slate-500'}`}>{room.description}</p>
+                  <div className={`mt-3 flex items-center justify-between text-[10px] ${selected ? 'text-slate-300' : 'text-slate-400'}`}>
+                    <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" /> {room.membersCount} members</span>
+                    {room.isJoined ? <span className="font-semibold text-lime-600">Joined</span> : <span>Open room</span>}
+                  </div>
                 </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-black text-white rounded-lg font-bold shadow-xs"
-                >
-                  Create Room
-                </button>
-              </div>
+              );
+            })}
+          </div>
+        </aside>
+
+        <section className="flex min-h-[560px] flex-col bg-white">
+          {activeRoom ? (
+            <>
+              <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-6">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-lime-100 text-lime-800"><Hash className="h-5 w-5" /></div>
+                  <div className="min-w-0">
+                    <h2 className="truncate text-sm font-bold text-slate-950">{activeRoom.name}</h2>
+                    <p className="mt-0.5 truncate text-[11px] text-slate-500">{activeRoom.membersCount} members · {activeRoom.description}</p>
+                  </div>
+                </div>
+                <span className="hidden rounded-full border border-slate-200 px-3 py-1 text-[10px] font-semibold text-slate-500 sm:inline-flex">{activeRoom.category}</span>
+              </header>
+
+              {!activeRoom.isJoined ? (
+                <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+                  <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-lime-100 text-lime-800"><MessageSquare className="h-6 w-6" /></div>
+                  <h3 className="text-base font-bold text-slate-950">Join this room to participate</h3>
+                  <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-500">Messages are shared with actual members of this room. Join to read the conversation and send your own messages.</p>
+                  <button type="button" onClick={() => void handleJoinRoom()} disabled={joining} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-50">
+                    {joining ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUpRight className="h-4 w-4" />} Join room
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex-1 space-y-4 overflow-y-auto bg-[#fbfcf8] px-4 py-5 sm:px-6">
+                    {loadingMessages && messages.length === 0 ? (
+                      <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Loading messages</div>
+                    ) : messages.length === 0 ? (
+                      <div className="flex h-full min-h-[280px] flex-col items-center justify-center text-center">
+                        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-400"><MessageSquare className="h-5 w-5" /></div>
+                        <h3 className="text-sm font-bold text-slate-800">No messages yet</h3>
+                        <p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-500">This is a real room with an empty conversation. Start it with a doubt, explanation, or useful resource.</p>
+                      </div>
+                    ) : messages.map((message) => {
+                      const isMe = message.userId === currentUserId;
+                      return (
+                        <div key={message.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                          <div className={`max-w-[min(85%,620px)] ${isMe ? 'items-end' : 'items-start'} flex flex-col`}>
+                            <div className="mb-1 flex items-center gap-2 px-1">
+                              <span className="text-[11px] font-bold text-slate-700">{isMe ? 'You' : message.senderName}</span>
+                              {!isMe && <span className="text-[10px] text-slate-400">@{message.username}</span>}
+                              <span className="text-[10px] text-slate-400">{formatMessageTime(message.createdAt)}</span>
+                            </div>
+                            <div className={`rounded-2xl px-4 py-3 text-xs leading-relaxed shadow-xs ${isMe
+                              ? 'rounded-br-md bg-slate-950 text-white'
+                              : 'rounded-bl-md border border-slate-200 bg-white text-slate-800'}`}>
+                              {message.text}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <form onSubmit={handleSendMessage} className="flex items-center gap-2 border-t border-slate-200 bg-white p-3 sm:p-4">
+                    <input
+                      value={inputText}
+                      onChange={(event) => setInputText(event.target.value)}
+                      maxLength={2000}
+                      placeholder="Write a message or ask a doubt…"
+                      className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-900 outline-none transition focus:border-lime-400 focus:bg-white focus:ring-2 focus:ring-lime-100"
+                    />
+                    <button type="submit" disabled={!inputText.trim() || sending} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-lime-400 px-4 text-xs font-bold text-slate-950 transition hover:bg-lime-300 disabled:cursor-not-allowed disabled:opacity-50">
+                      {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}<span className="hidden sm:inline">Send</span>
+                    </button>
+                  </form>
+                </>
+              )}
+            </>
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+              <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><Hash className="h-6 w-6" /></div>
+              <h3 className="text-sm font-bold text-slate-800">Select a study room</h3>
+              <p className="mt-1 text-xs text-slate-500">Choose a channel on the left to get started.</p>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="mb-5 flex items-center justify-between">
+              <div><h3 className="text-lg font-bold text-slate-950">Create a study room</h3><p className="mt-1 text-xs text-slate-500">A real public room other students can join.</p></div>
+              <button type="button" onClick={() => setShowCreateModal(false)} aria-label="Close" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-800"><X className="h-4 w-4" /></button>
+            </div>
+            <form onSubmit={handleCreateRoom} className="space-y-4">
+              <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Room name</label><input value={newRoomName} onChange={(event) => setNewRoomName(event.target.value)} minLength={3} maxLength={80} required placeholder="e.g. Electrostatics Doubt Club" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-900 outline-none focus:border-lime-400 focus:ring-2 focus:ring-lime-100" /></div>
+              <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Subject</label><select value={newRoomCategory} onChange={(event) => setNewRoomCategory(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-900 outline-none focus:border-lime-400">{ROOM_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}</select></div>
+              <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Description <span className="font-normal text-slate-400">(optional)</span></label><textarea value={newRoomDescription} onChange={(event) => setNewRoomDescription(event.target.value)} maxLength={240} rows={3} placeholder="What should students discuss here?" className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-900 outline-none focus:border-lime-400" /></div>
+              <div className="flex justify-end gap-2 pt-1"><button type="button" onClick={() => setShowCreateModal(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancel</button><button type="submit" disabled={!newRoomName.trim() || creatingRoom} className="inline-flex items-center gap-2 rounded-xl bg-slate-950 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50">{creatingRoom && <Loader2 className="h-4 w-4 animate-spin" />} Create room</button></div>
             </form>
           </div>
         </div>
