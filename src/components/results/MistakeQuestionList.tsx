@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { CbtQuestionEvaluation, CbtTestResult, CbtTestSession } from '../../types';
 import { MathRenderer } from '../MathRenderer';
 import { QuestionImage } from '../QuestionImage';
+import { ShareQuestionButton } from '../chat/ShareQuestionButton';
 import { getStandaloneQuestionImages } from '../../services/imageService';
 import { generateMistakeRevisionPdf } from '../../services/mistakePdfGenerator';
 import {
@@ -284,6 +285,8 @@ export const MistakeQuestionList: React.FC<MistakeQuestionListProps> = ({
                     ))}
                   </div>
                 )}
+
+                <div className="border-b border-slate-100 pb-3"><ShareQuestionButton questionId={q.id} questionCode={q.question_code} /></div>
 
                 {/* Option Breakdown */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">

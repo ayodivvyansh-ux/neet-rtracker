@@ -496,7 +496,7 @@ export interface CbtTestConfig {
   difficulty: 'Easy' | 'Medium' | 'Hard';
   questionCount: number;
   durationMinutes: number;
-  mode: 'chapterwise' | 'multi_chapter' | 'full_syllabus';
+  mode: 'chapterwise' | 'multi_chapter' | 'full_syllabus' | 'backlog_diagnostic';
 }
 
 export interface CbtActiveQuestion {
@@ -544,6 +544,8 @@ export interface CbtTestSession {
   questionStatuses: Record<string, QuestionCBTStatus>;
   timeSpentPerQuestion: Record<string, number>;
   isSubmitted: boolean;
+  backlogTaskId?: string;
+  testPurpose?: string;
   result?: CbtTestResult;
 }
 

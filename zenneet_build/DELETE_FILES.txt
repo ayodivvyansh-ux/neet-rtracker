@@ -1,0 +1,5 @@
+Delete these obsolete Question Bank-only browse/detail screens from the existing project if present:
+src/components/QuestionLibrary.tsx
+src/components/QuestionDetails.tsx
+
+Do not delete QuestionImage.tsx, MathRenderer.tsx, questionBankService.ts, CBTExamInterface.tsx, PreExamInstructions.tsx, or any CBT components.

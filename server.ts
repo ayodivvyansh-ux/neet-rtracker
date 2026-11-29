@@ -183,7 +183,7 @@ async function startServer() {
 
   // 2. Initialize Vite server in middleware mode
   const vite = await createViteServer({
-    server: { middlewareMode: true },
+    server: { middlewareMode: true, allowedHosts: true },
     appType: 'custom'
   });
 
@@ -207,8 +207,8 @@ async function startServer() {
     }
   });
 
-  app.listen(PORT, () => {
-    console.log(`[CBT Simulator Server] Secure backend running at http://localhost:${PORT}`);
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`[CBT Simulator Server] Secure backend running at http://0.0.0.0:${PORT}`);
   });
 }
 

@@ -9,6 +9,10 @@ import {
   RefreshCw, Send, Users, X
 } from 'lucide-react';
 import { getCurrentUserId } from '../../services/auth';
+import { MathRenderer } from '../MathRenderer';
+import { QuestionImage } from '../QuestionImage';
+import { getStandaloneQuestionImages } from '../../services/imageService';
+import { mergeQuestionImages } from '../../services/questionBankService';
 import {
   createStudyRoom,
   fetchStudyRoomMessages,
@@ -272,11 +276,33 @@ export const StudyRoomsView: React.FC = () => {
                               {!isMe && <span className="text-[10px] text-slate-400">@{message.username}</span>}
                               <span className="text-[10px] text-slate-400">{formatMessageTime(message.createdAt)}</span>
                             </div>
-                            <div className={`rounded-2xl px-4 py-3 text-xs leading-relaxed shadow-xs ${isMe
-                              ? 'rounded-br-md bg-slate-950 text-white'
-                              : 'rounded-bl-md border border-slate-200 bg-white text-slate-800'}`}>
-                              {message.text}
-                            </div>
+                            {message.messageType === 'question' && message.questionPayload ? (() => {
+                              const sharedQuestion = message.questionPayload!;
+                              const sharedImages = mergeQuestionImages(sharedQuestion);
+                              const sharedStandaloneImages = getStandaloneQuestionImages(sharedImages, sharedQuestion.question_html);
+                              const sharedOptions = Object.entries(sharedQuestion.options || {}).sort(([a], [b]) => a.localeCompare(b));
+                              return (
+                                <div className="w-full max-w-[min(88vw,640px)] overflow-hidden rounded-2xl border border-lime-200 bg-white shadow-sm">
+                                  <div className="flex items-center justify-between gap-3 border-b border-lime-100 bg-lime-50/70 px-4 py-3">
+                                    <div><p className="text-[9px] font-black uppercase tracking-[0.15em] text-lime-800">Shared question</p><p className="mt-0.5 text-[10px] font-semibold text-slate-500">{sharedQuestion.question_code} · {sharedQuestion.subject} · {sharedQuestion.chapter_name}</p></div>
+                                    <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[9px] font-bold text-slate-500">{sharedQuestion.exam_source === 'JEE_MAIN' ? 'JEE Main' : 'NEET'}{sharedQuestion.year ? ` · ${sharedQuestion.year}` : ''}</span>
+                                  </div>
+                                  <div className="space-y-3 p-4">
+                                    {message.text && message.text !== 'Shared a question' && <p className="text-[11px] leading-5 text-slate-600">{message.text}</p>}
+                                    <div className="text-[13px] leading-7 text-slate-900"><MathRenderer content={sharedQuestion.question_html || sharedQuestion.question_text} images={sharedImages as any} questionCode={sharedQuestion.question_code} /></div>
+                                    {sharedStandaloneImages.length > 0 && <div className="space-y-2">{sharedStandaloneImages.map((img: any, index: number) => <QuestionImage key={img.id || index} image={img} questionCode={sharedQuestion.question_code} alt={`Visual for ${sharedQuestion.question_code}`} />)}</div>}
+                                    {sharedOptions.length > 0 && <div className="grid gap-2 sm:grid-cols-2">{sharedOptions.map(([key, value]) => <div key={key} className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-white text-[9px] font-black text-slate-500">{key}</span><div className="min-w-0 text-[11px] leading-5 text-slate-700"><MathRenderer content={value} images={sharedImages as any} questionCode={sharedQuestion.question_code} isOption /></div></div>)}</div>}
+                                    <p className="border-t border-slate-100 pt-2 text-[9px] text-slate-400">Answer key and explanation are not shared.</p>
+                                  </div>
+                                </div>
+                              );
+                            })() : (
+                              <div className={`rounded-2xl px-4 py-3 text-xs leading-relaxed shadow-xs ${isMe
+                                ? 'rounded-br-md bg-slate-950 text-white'
+                                : 'rounded-bl-md border border-slate-200 bg-white text-slate-800'}`}>
+                                {message.text}
+                              </div>
+                            )}
                           </div>
                         </div>
                       );

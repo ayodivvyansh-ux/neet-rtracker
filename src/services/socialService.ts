@@ -20,6 +20,24 @@ export interface StudyRoom {
   createdAt: string;
 }
 
+export interface SharedQuestionPayload {
+  id: string;
+  question_code: string;
+  exam_source: string;
+  subject: string;
+  chapter_name: string;
+  chapter_slug: string;
+  year?: number | null;
+  difficulty: string;
+  question_type: string;
+  answer_format?: string | null;
+  question_text: string;
+  question_html?: string | null;
+  images?: any[];
+  visual_assets?: any[];
+  options: Record<string, string>;
+}
+
 export interface StudyRoomMessage {
   id: string;
   roomId: string;
@@ -27,6 +45,8 @@ export interface StudyRoomMessage {
   senderName: string;
   username: string;
   text: string;
+  messageType: 'text' | 'question';
+  questionPayload: SharedQuestionPayload | null;
   createdAt: string;
 }
 
@@ -165,6 +185,8 @@ export async function fetchStudyRoomMessages(roomId: string): Promise<StudyRoomM
     senderName: String(message.senderName || 'Student'),
     username: String(message.username || 'student'),
     text: String(message.text || ''),
+    messageType: message.messageType === 'question' ? 'question' : 'text',
+    questionPayload: message.questionPayload && typeof message.questionPayload === 'object' ? message.questionPayload as SharedQuestionPayload : null,
     createdAt: String(message.createdAt || '')
   }));
 }
@@ -179,7 +201,23 @@ export async function sendStudyRoomMessage(roomId: string, message: string): Pro
   return {
     id: String(data.id), roomId: String(data.roomId), userId: String(data.userId),
     senderName: String(data.senderName || 'Student'), username: String(data.username || 'student'),
-    text: String(data.text || ''), createdAt: String(data.createdAt || '')
+    text: String(data.text || ''), messageType: 'text', questionPayload: null, createdAt: String(data.createdAt || '')
+  };
+}
+
+export async function shareQuestionToStudyRoom(roomId: string, questionId: string, caption = ''): Promise<StudyRoomMessage> {
+  await ensureSocialSession();
+  const { data, error } = await supabase.rpc('share_question_to_study_room', {
+    p_room_id: roomId,
+    p_question_id: questionId,
+    p_caption: caption.trim() || null
+  });
+  if (error) rpcError('Could not share this question', error);
+  return {
+    id: String(data.id), roomId: String(data.roomId), userId: String(data.userId),
+    senderName: String(data.senderName || 'Student'), username: String(data.username || 'student'),
+    text: String(data.text || 'Shared a question'), messageType: 'question',
+    questionPayload: data.questionPayload as SharedQuestionPayload, createdAt: String(data.createdAt || '')
   };
 }
 

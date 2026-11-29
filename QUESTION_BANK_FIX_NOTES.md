@@ -42,3 +42,11 @@ The uploaded project did not include `node_modules`. Dependency installation tim
 ## Important security rule
 
 Do not grant broad `SELECT` on `public.question_bank`. The base table contains answer keys and explanations. Do not add raw `question_options(*)` / `question_images(*)` relationship embeds to student-facing reads. Use `public_question_bank` and its safe `options` and `visual_assets` fields.
+
+## 2026-11-27 — Visual asset identity repair
+
+- Root cause: the safe `public_question_bank.visual_assets` projection and the CBT/test-session RPC payloads exposed each private Storage path but omitted the original imported figure URL and local filename. Those source identifiers are what appear in `question_html` (`/neet/figures/...`) and in legacy `images[]`. Since the storage object filename is a separate UUID, the frontend could not reliably match an embedded `<img>` to its signed Storage object.
+- Fix: `visual_assets` now also returns `source_original_url` and `source_local_path`; CBT and practice RPCs carry the same fields; `mergeQuestionImages()` matches the source URL/local path to those fields before rendering.
+- The storage audit found 1,308/1,308 active NEET `question_images` records marked available with corresponding objects present in `storage.objects`.
+- Repaired `NEET-ZOO-ANIMALKI-2020-002`: ingestion had dropped the question's two-column Organisms/Characteristics table. Its actual table content is restored in `question_html`, `question_text` and `raw_payload`. This is missing question content, not a broken image.
+- Migration: `20261127123000_fix_question_visual_asset_identity_and_restore_missing_neet_table.sql`.

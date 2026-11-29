@@ -1,0 +1,220 @@
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+:root {
+  --font-serif: 'Newsreader', Georgia, Cambria, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #fbfbfa;
+  color: #1a1a1a;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-editorial-serif {
+  font-family: var(--font-serif);
+}
+
+.font-editorial-sans {
+  font-family: var(--font-sans);
+}
+
+.font-editorial-mono {
+  font-family: var(--font-mono);
+}
+
+/* =========================================================
+   KATEX MATH RENDERING INTEGRITY & RECOVERY RULES
+   ========================================================= */
+
+/* 1. Prevent duplicate MathML rendering: browsers natively render <math>
+   if .katex-mathml is not hidden. Visually hide MathML strictly. */
+.katex-mathml {
+  display: none !important;
+}
+
+/* 2. Shield KaTeX SVGs from Tailwind preflight resets (display: block, max-width: 100%)
+   which cause enormous square root symbols and broken vinculum lines */
+.katex svg {
+  display: inline-block !important;
+  max-width: none !important;
+  width: initial;
+  height: inherit;
+  vertical-align: baseline;
+}
+
+/* Radical / Square root sign container and SVG */
+.katex .hide-tail {
+  width: 100% !important;
+  position: relative !important;
+  overflow: hidden !important;
+  display: inline-block !important;
+}
+
+.katex .hide-tail svg {
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  max-width: none !important;
+  width: 400em !important;
+  height: inherit !important;
+}
+
+.katex .sqrt-sign svg {
+  display: block !important;
+  max-width: none !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.katex .sqrt {
+  display: inline-flex !important;
+  align-items: baseline;
+}
+
+.katex .vlist-t {
+  display: inline-table !important;
+  table-layout: fixed;
+}
+
+/* 3. Mathematical typography containment & natural sizing */
+.katex,
+.katex-html,
+math,
+.math-content {
+  font-size: 1em !important;
+  line-height: 1.25 !important;
+}
+
+.math-content p {
+  margin-bottom: 0.5rem;
+}
+
+.math-content p:last-child {
+  margin-bottom: 0;
+}
+
+/* Responsive diagram styling */
+.math-content img,
+.question-diagram-img {
+  width: min(100%, 640px) !important;
+  height: auto !important;
+  max-height: 520px !important;
+  object-fit: contain !important;
+  display: block !important;
+  margin: 0.75rem auto !important;
+  border-radius: 0.5rem !important;
+}
+
+/* =========================================================
+   ZENNEET STUDY SPACE — soft, lively non-exam application UI
+   The NTA CBT experience is rendered outside .z-app-shell and
+   intentionally receives none of these component styles.
+   ========================================================= */
+
+:root {
+  --z-lime: #a3e635;
+  --z-lime-deep: #4d7c0f;
+  --z-ink: #17211b;
+  --z-muted: #7b887f;
+  --z-paper: #f5f7f1;
+}
+
+.z-app-shell {
+  background:
+    radial-gradient(ellipse at 7% 10%, rgba(217, 249, 157, 0.24), transparent 34rem),
+    radial-gradient(ellipse at 95% 30%, rgba(186, 230, 253, 0.16), transparent 30rem),
+    var(--z-paper);
+  color: var(--z-ink);
+  isolation: isolate;
+}
+
+.z-navbar {
+  box-shadow: 0 1px 0 rgba(226, 232, 240, 0.52), 0 8px 24px rgba(35, 54, 36, 0.025);
+}
+
+.z-mobile-dock {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.z-dashboard {
+  color: var(--z-ink);
+}
+
+.z-soft-card {
+  box-shadow: 0 8px 28px rgba(37, 58, 40, 0.045), 0 1px 2px rgba(37, 58, 40, 0.035);
+  transition: box-shadow 220ms ease, border-color 220ms ease;
+}
+
+.z-soft-card:hover {
+  box-shadow: 0 14px 34px rgba(37, 58, 40, 0.075), 0 2px 5px rgba(37, 58, 40, 0.04);
+}
+
+.z-weekly-hero {
+  background:
+    radial-gradient(circle at 88% 18%, rgba(255, 255, 255, 0.58), transparent 9rem),
+    linear-gradient(120deg, #d9f99d 0%, #c9f28a 44%, #b7e96e 100%);
+}
+
+@keyframes z-gentle-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes z-soft-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(163, 230, 53, 0.0); }
+  50% { box-shadow: 0 0 0 7px rgba(163, 230, 53, 0.08); }
+}
+
+.z-floating-accent {
+  animation: z-gentle-float 5s ease-in-out infinite;
+}
+
+.z-pulse-accent {
+  animation: z-soft-pulse 3.2s ease-in-out infinite;
+}
+
+/* Keep tap targets comfortable on touch screens. */
+.z-dashboard button,
+.z-navbar button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 640px) {
+  .z-dashboard {
+    padding-bottom: 6.5rem;
+  }
+  .z-weekly-hero {
+    border-radius: 25px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .z-floating-accent,
+  .z-pulse-accent {
+    animation: none !important;
+  }
+  .z-soft-card,
+  .z-navbar button,
+  .z-dashboard button {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+@keyframes z-mellow-toast-enter {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.z-mellow-toast {
+  animation: z-mellow-toast-enter 280ms cubic-bezier(.2,.75,.25,1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .z-mellow-toast { animation: none !important; }
+}

@@ -3,7 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { AuthScreen } from './components/auth/AuthScreen';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { hasPendingGuestPasswordSetup, initializeAuthSession, subscribeToAuthState } from './services/auth';
 import { CBTExamInterface } from './components/CBTExamInterface';
 import { CreateTest } from './components/CreateTest';
 import { Dashboard } from './components/Dashboard';
@@ -12,14 +16,17 @@ import { PreExamInstructions } from './components/PreExamInstructions';
 import { TestResults } from './components/TestResults';
 import { QuizModeView } from './components/QuizModeView';
 import { MistakeRevisionView } from './components/MistakeRevisionView';
-import type { QuizSubject } from './services/chapterQuizService';
+import type { ChapterQuizSession, QuizSubject } from './services/chapterQuizService';
+import { createBacklogMasteryQuiz, createBacklogStudyQuiz } from './services/chapterQuizService';
 import { SyllabusTrackerView } from './components/syllabus/SyllabusTrackerView';
 import { TrendAnalyticsView } from './components/trend/TrendAnalyticsView';
-import { StudyRoomsView } from './components/chat/StudyRoomsView';
-import { MockChallengesView } from './components/challenges/MockChallengesView';
 import { StudentProfileView } from './components/profile/StudentProfileView';
+import { BacklogBusterView } from './components/BacklogBusterView';
+import { MellowReminderService } from './components/MellowReminderService';
 import {
+  generateBaselineDiagnosticSession,
   generateCbtTestSession,
+  generateBacklogScheduledTestSession,
   submitAndScoreCbtTest
 } from './services/questionBankService';
 import {
@@ -30,6 +37,68 @@ import {
 } from './types';
 
 export default function App() {
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured());
+  const [authSession, setAuthSession] = useState<Session | null>(null);
+  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type') === 'recovery';
+  });
+
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = subscribeToAuthState((nextSession, event) => {
+      if (!active) return;
+      setAuthSession(nextSession);
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecoveryMode(true);
+      if (event === 'SIGNED_OUT') setPasswordRecoveryMode(false);
+    });
+
+    initializeAuthSession()
+      .then((session) => {
+        if (!active) return;
+        setAuthSession(session);
+        setAuthReady(true);
+      })
+      .catch((error) => {
+        console.error('[Auth] Could not restore the saved session:', error);
+        if (active) setAuthReady(true);
+      });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  if (isSupabaseConfigured() && !authReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f7f8f2] text-sm font-semibold text-slate-500">
+        Restoring your secure study session…
+      </div>
+    );
+  }
+
+  const finishGuestAccountSetup = Boolean(authSession && !authSession.user.is_anonymous && hasPendingGuestPasswordSetup());
+
+  if (passwordRecoveryMode || finishGuestAccountSetup || !authSession || authSession.user.is_anonymous || !isSupabaseConfigured()) {
+    return (
+      <AuthScreen
+        recoveryMode={passwordRecoveryMode || finishGuestAccountSetup}
+        isGuestSession={Boolean(authSession?.user.is_anonymous)}
+        onPasswordUpdated={() => {
+          setPasswordRecoveryMode(false);
+          if (typeof window !== 'undefined' && window.location.hash.includes('type=recovery')) {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
+        }}
+      />
+    );
+  }
+
+  return <AuthenticatedApp authSession={authSession} />;
+}
+
+function AuthenticatedApp({ authSession }: { authSession: Session | null }) {
   // Navigation view state
   const [currentView, setCurrentView] = useState<MainNavView>('dashboard');
 
@@ -49,6 +118,7 @@ export default function App() {
   } | null>(null);
 
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [backlogQuizSession, setBacklogQuizSession] = useState<ChapterQuizSession | null>(null);
 
   // Start CBT Examination
   const handleStartExam = (session: CbtTestSession) => {
@@ -80,6 +150,27 @@ export default function App() {
         questionStatuses
       );
 
+      let persistenceWarning: string | null = null;
+      if (activeTestSession.mode === 'backlog_diagnostic') {
+        const { error: diagnosticError } = await supabase.rpc('record_my_backlog_diagnostic', {
+          p_test_id: activeTestSession.id
+        });
+        if (diagnosticError) {
+          console.error('[Baseline Diagnostic] Baseline persistence failed:', diagnosticError);
+          persistenceWarning = `The test was scored, but its baseline summary could not be recorded: ${diagnosticError.message}`;
+        }
+      }
+      if (activeTestSession.backlogTaskId) {
+        const { error: taskError } = await supabase.rpc('complete_my_backlog_test_task', {
+          p_task_id: activeTestSession.backlogTaskId,
+          p_test_id: activeTestSession.id
+        });
+        if (taskError) {
+          console.error('[Backlog Buster] Scheduled assessment task completion failed:', taskError);
+          persistenceWarning = `The test was scored, but the linked plan task was not marked complete: ${taskError.message}`;
+        }
+      }
+
       const completedSession: CbtTestSession = {
         ...activeTestSession,
         completedAt: Date.now(),
@@ -94,6 +185,7 @@ export default function App() {
         session: completedSession,
         result
       });
+      if (persistenceWarning) setErrorBanner(persistenceWarning);
       setActiveTestSession(null);
     } catch (err: any) {
       setErrorBanner(err.message || 'Error evaluating test submission.');
@@ -102,14 +194,20 @@ export default function App() {
 
   // Exit Exam without saving
   const handleExitWithoutSaving = () => {
+    const shouldReturnToBacklog = Boolean(activeTestSession &&
+      ['backlog_diagnostic', 'backlog_scheduled_test'].includes(activeTestSession.mode));
     setActiveTestSession(null);
-    setCurrentView('dashboard');
+    setCurrentView(shouldReturnToBacklog ? 'backlog_buster' : 'dashboard');
   };
 
   // Retake full exam
   const handleRetakeFullTest = async () => {
     if (!activeTestResult) return;
     const oldSession = activeTestResult.session;
+    if (oldSession.backlogTaskId) {
+      setErrorBanner('This assessment is permanently linked to its completed NCERT plan task. It cannot be cloned as a second scheduled attempt; use the regular CBT builder for additional practice. The original score and task history have been preserved.');
+      return;
+    }
     try {
       const newSession = await generateCbtTestSession({
         title: `Repeated: ${oldSession.title}`,
@@ -131,6 +229,10 @@ export default function App() {
   const handleRetakeIncorrectOnly = (wrongQuestionIds: string[]) => {
     if (!activeTestResult || wrongQuestionIds.length === 0) return;
     const oldSession = activeTestResult.session;
+    if (oldSession.backlogTaskId) {
+      setErrorBanner('Incorrect-question retakes from a linked scheduled assessment are not yet persisted as a secure CBT session. Use the Mistake Revision queue for tracked retakes; the original scheduled-test result remains intact.');
+      return;
+    }
     const filteredQuestions = oldSession.questions.filter((q) => wrongQuestionIds.includes(q.id));
 
     if (filteredQuestions.length === 0) return;
@@ -208,8 +310,9 @@ export default function App() {
             onRetakeFullTest={handleRetakeFullTest}
             onRetakeIncorrectOnly={handleRetakeIncorrectOnly}
             onBackToDashboard={() => {
+              const returnView = ['backlog_diagnostic', 'backlog_scheduled_test'].includes(activeTestResult?.session.mode || '') ? 'backlog_buster' : 'dashboard';
               setActiveTestResult(null);
-              setCurrentView('dashboard');
+              setCurrentView(returnView);
             }}
             onNavigateToCreateTest={() => {
               setActiveTestResult(null);
@@ -234,21 +337,63 @@ export default function App() {
       />
 
       <main className="flex-1 py-5 pb-28 md:pb-8 sm:py-7">
+        {currentView === 'backlog_buster' && (
+          <BacklogBusterView
+            onStartStudy={(taskId) => {
+              void createBacklogStudyQuiz(taskId)
+                .then((session) => { setBacklogQuizSession(session); setQuizPreset(null); setCurrentView('quiz'); })
+                .catch((err:any) => setErrorBanner(err?.message || 'Could not start this NCERT study block.'));
+            }}
+            onStartMastery={(chapterId) => {
+              void createBacklogMasteryQuiz(chapterId, 20)
+                .then((session) => { setBacklogQuizSession(session); setQuizPreset(null); setCurrentView('quiz'); })
+                .catch((err:any) => setErrorBanner(err?.message || 'Could not start this mastery check.'));
+            }}
+            onStartRevision={() => setCurrentView('revision')}
+            onStartBaselineDiagnostic={() => {
+              void generateBaselineDiagnosticSession()
+                .then(handleStartExam)
+                .catch((err:any) => setErrorBanner(err?.message || 'Could not start the baseline diagnostic.'));
+            }}
+            onStartTest={(taskId) => {
+              void generateBacklogScheduledTestSession(taskId)
+                .then(handleStartExam)
+                .catch((err:any) => setErrorBanner(err?.message || 'Could not start the scheduled assessment.'));
+            }}
+          />
+        )}
+
         {currentView === 'dashboard' && (
           <Dashboard
+            studentName={String(authSession?.user.user_metadata?.full_name || authSession?.user.email?.split('@')[0] || '')}
+            onNavigateToBacklog={() => setCurrentView('backlog_buster')}
             onNavigateToQuiz={(subject) => {
               setQuizPreset(subject ? { subject: subject.toUpperCase() as QuizSubject } : null);
               setCurrentView('quiz');
             }}
             onNavigateToCreateTest={() => setCurrentView('create_test')}
-            onStartExam={handleStartExam}
-            onViewPastResult={(pastSession) => {
-              if (pastSession.result) {
-                setActiveTestResult({
-                  session: pastSession,
-                  result: pastSession.result
-                });
-              }
+            onNavigateToRevision={() => setCurrentView('revision')}
+            onNavigateToSyllabus={() => setCurrentView('syllabus')}
+            onNavigateToInsights={() => setCurrentView('trends')}
+            onStartStudy={(taskId) => {
+              void createBacklogStudyQuiz(taskId)
+                .then((session) => { setBacklogQuizSession(session); setQuizPreset(null); setCurrentView('quiz'); })
+                .catch((err: any) => setErrorBanner(err?.message || 'Could not start this learning mission.'));
+            }}
+            onStartMastery={(chapterId) => {
+              void createBacklogMasteryQuiz(chapterId, 20)
+                .then((session) => { setBacklogQuizSession(session); setQuizPreset(null); setCurrentView('quiz'); })
+                .catch((err: any) => setErrorBanner(err?.message || 'Could not start this mastery check.'));
+            }}
+            onStartTest={(taskId) => {
+              void generateBacklogScheduledTestSession(taskId)
+                .then(handleStartExam)
+                .catch((err: any) => setErrorBanner(err?.message || 'Could not start the scheduled assessment.'));
+            }}
+            onStartBaselineDiagnostic={() => {
+              void generateBaselineDiagnosticSession()
+                .then(handleStartExam)
+                .catch((err: any) => setErrorBanner(err?.message || 'Could not start the baseline diagnostic.'));
             }}
           />
         )}
@@ -258,6 +403,8 @@ export default function App() {
             initialExamSource={quizPreset?.examSource}
             initialSubject={quizPreset?.subject}
             initialChapterName={quizPreset?.chapterName}
+            initialSession={backlogQuizSession}
+            onExitBacklog={() => { setBacklogQuizSession(null); setCurrentView('backlog_buster'); }}
           />
         )}
 
@@ -281,16 +428,11 @@ export default function App() {
           <TrendAnalyticsView onStartPractice={handleStartChapterPractice} />
         )}
 
-        {currentView === 'study_rooms' && (
-          <StudyRoomsView />
-        )}
-
-        {currentView === 'challenges' && (
-          <MockChallengesView onStartChallengeTest={handleStartExam} />
-        )}
 
         {currentView === 'profile' && (
           <StudentProfileView
+            authUser={authSession?.user || null}
+            onSignOut={() => setCurrentView('dashboard')}
             onViewPastResult={(pastSession) => {
               if (pastSession.result) {
                 setActiveTestResult({
@@ -302,6 +444,26 @@ export default function App() {
           />
         )}
       </main>
+
+      <MellowReminderService
+        studentId={authSession?.user.id || ''}
+        onOpenPlan={() => setCurrentView('backlog_buster')}
+        onStartTask={(task) => {
+          if (task.type === 'study') {
+            void createBacklogStudyQuiz(task.id)
+              .then((session) => { setBacklogQuizSession(session); setQuizPreset(null); setCurrentView('quiz'); })
+              .catch((err:any) => setErrorBanner(err?.message || 'Could not start this Mellow mission.'));
+          } else if (task.type === 'chapter_mastery' && task.chapterId) {
+            void createBacklogMasteryQuiz(task.chapterId, 20)
+              .then((session) => { setBacklogQuizSession(session); setQuizPreset(null); setCurrentView('quiz'); })
+              .catch((err:any) => setErrorBanner(err?.message || 'Could not start this mastery check.'));
+          } else if (['chapter_test','part_test','full_mock'].includes(task.type)) {
+            void generateBacklogScheduledTestSession(task.id)
+              .then(handleStartExam)
+              .catch((err:any) => setErrorBanner(err?.message || 'Could not start this scheduled assessment.'));
+          }
+        }}
+      />
 
       {/* Error / Alert Notification Modal */}
       {errorBanner && (

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { MathRenderer } from './MathRenderer';
 import { QuestionImage } from './QuestionImage';
+import { ShareQuestionButton } from './chat/ShareQuestionButton';
 import { getStandaloneQuestionImages } from '../services/imageService';
 import {
   MistakeRevisionAnswerResult,
@@ -270,6 +271,8 @@ export const MistakeRevisionView: React.FC = () => {
                     <MathRenderer text={question.question_text} html={question.question_html} images={question.images} questionCode={question.question_code} />
                   </div>
                   {standaloneImages.length > 0 && <div className="mb-6 space-y-3">{standaloneImages.map((image, index) => <QuestionImage key={`${question.id}-revision-${index}`} image={image} questionCode={question.question_code} alt={`Visual for ${question.question_code}`} />)}</div>}
+
+                  <div className="mb-6 border-b border-slate-100 pb-4"><ShareQuestionButton questionId={question.id} questionCode={question.question_code} /></div>
 
                   <div className="space-y-3">
                     <div className="mb-2 flex items-center justify-between"><h3 className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">{numeric ? 'Enter your answer' : 'Choose one answer'}</h3>{currentResult && <span className="text-[10px] font-bold text-slate-500">Checked securely</span>}</div>

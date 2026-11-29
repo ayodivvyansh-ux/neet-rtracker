@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Subject } from '../types';
+import type { Subject } from '../types';
 
 export interface ChapterInfo {
   name: string;

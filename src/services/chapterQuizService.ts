@@ -44,6 +44,10 @@ export interface ChapterQuizSession {
   difficulty: QuizDifficulty;
   questionCount: number;
   questions: ChapterQuizQuestion[];
+  backlogMode?: 'study' | 'mastery';
+  backlogTaskId?: string;
+  backlogChapterId?: string;
+  masteryThreshold?: number;
 }
 
 export interface ChapterQuizAnswerResult {
@@ -147,6 +151,67 @@ export async function createChapterQuiz(input: {
     questionCount: Number(data.questionCount || questions.length),
     questions
   };
+}
+
+
+function mapServerQuizSession(data: any, backlogMode: 'study' | 'mastery', taskId?: string): ChapterQuizSession {
+  if (!data?.sessionId || !Array.isArray(data.questions) || data.questions.length === 0) {
+    throw new Error('The learning engine did not return any verified questions for this block. Check the chapter mapping and question-bank coverage.');
+  }
+  const questions: ChapterQuizQuestion[] = data.questions.map((row: any) => {
+    const options = row.options && typeof row.options === 'object' && !Array.isArray(row.options)
+      ? Object.fromEntries(Object.entries(row.options).map(([key, value]) => [key, String(value ?? '')]))
+      : {};
+    return {
+      id: String(row.id),
+      question_code: String(row.question_code || ''),
+      exam_source: String(row.exam_source || data.examSource || 'NEET'),
+      subject: String(row.subject || data.subject || 'PHYSICS'),
+      chapter_slug: String(row.chapter_slug || data.chapterSlug || ''),
+      chapter_name: String(row.chapter_name || data.chapterName || ''),
+      question_type: String(row.question_type || 'single'),
+      answer_format: String(row.answer_format || 'SINGLE_CHOICE'),
+      difficulty: String(row.difficulty || data.difficulty || 'ALL'),
+      question_text: String(row.question_text || ''),
+      question_html: row.question_html || null,
+      images: mergeQuestionImages(row),
+      options
+    };
+  });
+  return {
+    sessionId: String(data.sessionId),
+    examSource: 'NEET',
+    subject: String(data.subject || 'PHYSICS').toUpperCase() as QuizSubject,
+    chapterSlug: String(data.chapterSlug || questions[0]?.chapter_slug || ''),
+    chapterName: String(data.chapterName || questions[0]?.chapter_name || 'NCERT chapter'),
+    difficulty: 'ALL',
+    questionCount: Number(data.questionCount || questions.length),
+    questions,
+    backlogMode,
+    backlogTaskId: taskId || data.taskId || undefined,
+    backlogChapterId: data.chapterId || undefined,
+    masteryThreshold: data.masteryThreshold == null ? undefined : Number(data.masteryThreshold)
+  };
+}
+
+export async function createBacklogStudyQuiz(taskId: string): Promise<ChapterQuizSession> {
+  await ensureQuizSession();
+  const { data, error } = await supabase.rpc('create_backlog_study_quiz', {
+    p_task_id: taskId,
+    p_confirmed_ncert_reading: true
+  });
+  if (error) throwRpcError('Could not start the NCERT study block', error);
+  return mapServerQuizSession(data, 'study', taskId);
+}
+
+export async function createBacklogMasteryQuiz(chapterId: string, questionCount = 20): Promise<ChapterQuizSession> {
+  await ensureQuizSession();
+  const { data, error } = await supabase.rpc('create_backlog_chapter_quiz', {
+    p_chapter_id: chapterId,
+    p_question_count: Math.max(5, Math.min(30, questionCount))
+  });
+  if (error) throwRpcError('Could not start the chapter mastery check', error);
+  return mapServerQuizSession(data, 'mastery');
 }
 
 export async function submitChapterQuizAnswer(

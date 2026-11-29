@@ -10,6 +10,7 @@ import { SubjectPerformanceCard } from './results/SubjectPerformanceCard';
 import { MistakeQuestionList } from './results/MistakeQuestionList';
 import { MathRenderer } from './MathRenderer';
 import { QuestionImage } from './QuestionImage';
+import { ShareQuestionButton } from './chat/ShareQuestionButton';
 import { getStandaloneQuestionImages } from '../services/imageService';
 import {
   ArrowLeft,
@@ -265,6 +266,8 @@ export const TestResults: React.FC<TestResultsProps> = ({
                         ))}
                       </div>
                     )}
+
+                    <div className="border-b border-slate-100 pb-3"><ShareQuestionButton questionId={q.id} questionCode={q.question_code} /></div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
                       {['A', 'B', 'C', 'D'].map((optKey) => {

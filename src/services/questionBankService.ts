@@ -92,9 +92,17 @@ export function mergeQuestionImages(row: any): QuestionBankImageItem[] {
 
   for (let index = 0; index < rawImages.length; index++) {
     const raw = typeof rawImages[index] === 'string' ? { url: rawImages[index] } : rawImages[index];
+    const rawLocalPath = raw.source_local_path || raw.local_path;
+    const rawOriginalUrl = raw.source_original_url || raw.original_url;
+
+    // Imported figure URLs and Supabase object paths intentionally use different
+    // filenames. Match on the source identifiers preserved alongside each
+    // question_images row, not by comparing those unrelated storage filenames.
     const match = safeAssets.find((asset) =>
       (raw.id && asset.id === raw.id) ||
       (raw.storage_path && asset.storage_path === raw.storage_path) ||
+      (rawLocalPath && asset.source_local_path && asset.source_local_path === rawLocalPath) ||
+      (rawOriginalUrl && asset.source_original_url && asset.source_original_url === rawOriginalUrl) ||
       (raw.local_path && asset.storage_path?.endsWith(String(raw.local_path).split('/').pop() || '')) ||
       (raw.original_url && asset.storage_path?.endsWith(String(raw.original_url).split('/').pop() || ''))
     );
@@ -532,25 +540,10 @@ export const fetchQuestionBankOverview = fetchDashboardStats;
  * Generate a user-owned CBT session through a SECURITY DEFINER RPC.
  * The browser receives sanitized question content only; answer keys stay in PostgreSQL.
  */
-export async function generateCbtTestSession(config: CbtTestConfig): Promise<CbtTestSession> {
-  const exam = config.exam === 'JEE Main' ? 'JEE_MAIN' : 'NEET';
-  const subject = config.subject || 'All';
-  const selectedChapters = config.selectedChapters || [];
-  const { data, error } = await supabase.rpc('create_cbt_test_session', {
-    p_title: config.title || `${config.exam} CBT Exam`,
-    p_exam_source: exam,
-    p_subject: subject,
-    p_difficulty: config.difficulty || 'Medium',
-    p_chapter_slugs: config.mode === 'full_syllabus' ? [] : selectedChapters,
-    p_question_count: Math.max(1, config.questionCount || 20),
-    p_duration_minutes: Math.max(1, config.durationMinutes || config.questionCount || 20),
-    p_mode: config.mode || 'full_syllabus'
-  });
-
-  if (error) {
-    console.error('[CBT Generator] Secure generation RPC failed:', error);
-    throw new Error(`Could not generate CBT test: ${error.message}`);
-  }
+export async function hydrateCbtTestSession(
+  data: any,
+  config: { title: string; exam: string; subject: string; difficulty: string; mode: string; durationMinutes: number }
+): Promise<CbtTestSession> {
   if (!data?.testId || !Array.isArray(data.questions) || data.questions.length === 0) {
     throw new Error('The question bank did not return any questions for these test settings. Try a different difficulty, subject or chapter selection.');
   }
@@ -627,6 +620,75 @@ export async function generateCbtTestSession(config: CbtTestConfig): Promise<Cbt
     timeSpentPerQuestion,
     isSubmitted: false
   };
+}
+
+export async function generateCbtTestSession(config: CbtTestConfig): Promise<CbtTestSession> {
+  const exam = config.exam === 'JEE Main' ? 'JEE_MAIN' : 'NEET';
+  const subject = config.subject || 'All';
+  const selectedChapters = config.selectedChapters || [];
+  const { data, error } = await supabase.rpc('create_cbt_test_session', {
+    p_title: config.title || `${config.exam} CBT Exam`,
+    p_exam_source: exam,
+    p_subject: subject,
+    p_difficulty: config.difficulty || 'Medium',
+    p_chapter_slugs: config.mode === 'full_syllabus' ? [] : selectedChapters,
+    p_question_count: Math.max(1, config.questionCount || 20),
+    p_duration_minutes: Math.max(1, config.durationMinutes || config.questionCount || 20),
+    p_mode: config.mode || 'full_syllabus'
+  });
+
+  if (error) {
+    console.error('[CBT Generator] Secure generation RPC failed:', error);
+    throw new Error(`Could not generate CBT test: ${error.message}`);
+  }
+
+  return hydrateCbtTestSession(data, {
+    title: config.title || `${config.exam} CBT Exam`,
+    exam: config.exam,
+    subject: config.subject || 'All',
+    difficulty: config.difficulty || 'Medium',
+    mode: config.mode || 'full_syllabus',
+    durationMinutes: Math.max(1, config.durationMinutes || config.questionCount || 20)
+  });
+}
+
+/**
+ * Creates the database-defined balanced 60-question diagnostic. The live RPC
+ * selects 15 questions from each NEET subject and returns answer-key-free data.
+ */
+export async function generateBaselineDiagnosticSession(): Promise<CbtTestSession> {
+  return generateCbtTestSession({
+    title: 'Zenneet Baseline Diagnostic · 60 Questions',
+    exam: 'NEET',
+    subject: 'All',
+    selectedChapters: [],
+    difficulty: 'Medium',
+    questionCount: 60,
+    durationMinutes: 75,
+    mode: 'backlog_diagnostic'
+  });
+}
+
+/** Creates a scheduled assessment through the live plan-owned RPC. */
+export async function generateBacklogScheduledTestSession(taskId: string): Promise<CbtTestSession> {
+  // Sunday tasks use a separate idempotent RPC that snapshots chapters which have
+  // actually passed mastery. Other planned assessments use the existing endpoint.
+  const isWeeklyCumulative = taskId.startsWith('weekly-test-');
+  const { data, error } = isWeeklyCumulative
+    ? await supabase.rpc('create_my_weekly_assessment', { p_task_id: taskId })
+    : await supabase.rpc('create_backlog_scheduled_test_session', { p_task_id: taskId });
+  if (error) throw new Error(`Could not start the scheduled assessment: ${error.message}`);
+  if (data?.ready === false) throw new Error(data.reason || 'Your Sunday assessment is not ready yet. Complete and pass more chapter assessments first.');
+  if (data?.alreadySubmitted) throw new Error('This Sunday assessment has already been submitted. Your results are saved in your test history.');
+  const session = await hydrateCbtTestSession(data, {
+    title: data?.title || 'Zenneet scheduled NEET assessment',
+    exam: 'NEET',
+    subject: 'All',
+    difficulty: 'Medium',
+    mode: data?.testPurpose || 'backlog_scheduled_test',
+    durationMinutes: Number(data?.durationMinutes || 60)
+  });
+  return { ...session, backlogTaskId: String(data?.taskId || taskId), testPurpose: String(data?.testPurpose || 'backlog_scheduled_test') };
 }
 
 /**

@@ -204,3 +204,17 @@ math,
     transition-duration: 0.01ms !important;
   }
 }
+
+
+@keyframes z-mellow-toast-enter {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.z-mellow-toast {
+  animation: z-mellow-toast-enter 280ms cubic-bezier(.2,.75,.25,1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .z-mellow-toast { animation: none !important; }
+}

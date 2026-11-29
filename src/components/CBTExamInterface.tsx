@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { MathRenderer } from './MathRenderer';
 import { QuestionImage } from './QuestionImage';
+import { ShareQuestionButton } from './chat/ShareQuestionButton';
 import { getStandaloneQuestionImages } from '../services/imageService';
 import { SubjectTabs } from './cbt/SubjectTabs';
 import { SubjectQuestionNavigator } from './cbt/SubjectQuestionNavigator';
@@ -522,6 +523,8 @@ export const CBTExamInterface: React.FC<CBTExamInterfaceProps> = ({
                 ))}
               </div>
             )}
+
+            {activeQuestion && <div className="border-b border-slate-100 pb-4"><ShareQuestionButton questionId={activeQuestion.id} questionCode={activeQuestion.question_code} /></div>}
 
             {/* Options Matrix (Single Choice) or Numerical Answer Input */}
             {activeQuestion?.question_type === 'integer' || activeQuestion?.question_type === 'numerical' ? (

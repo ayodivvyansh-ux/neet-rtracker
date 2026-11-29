@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { MathRenderer } from './MathRenderer';
 import { QuestionImage } from './QuestionImage';
+import { ShareQuestionButton } from './chat/ShareQuestionButton';
 import { getStandaloneQuestionImages } from '../services/imageService';
 import {
   ChapterPracticeCatalogItem,
@@ -110,6 +111,8 @@ interface QuizModeViewProps {
   initialExamSource?: QuizExamSource;
   initialSubject?: QuizSubject;
   initialChapterName?: string;
+  initialSession?: ChapterQuizSession | null;
+  onExitBacklog?: () => void;
 }
 
 function normalizeChapterLabel(value: string): string {
@@ -154,7 +157,7 @@ function findPreferredChapter(
   return bestScore >= 0.75 ? best : undefined;
 }
 
-export const QuizModeView: React.FC<QuizModeViewProps> = ({ initialExamSource, initialSubject, initialChapterName }) => {
+export const QuizModeView: React.FC<QuizModeViewProps> = ({ initialExamSource, initialSubject, initialChapterName, initialSession, onExitBacklog }) => {
   const [examSource, setExamSource] = useState<QuizExamSource>(initialExamSource || 'NEET');
   const [subject, setSubject] = useState<QuizSubject>(initialSubject || 'PHYSICS');
   const pendingInitialChapter = useRef(initialChapterName || '');
@@ -164,7 +167,7 @@ export const QuizModeView: React.FC<QuizModeViewProps> = ({ initialExamSource, i
   const [catalog, setCatalog] = useState<ChapterPracticeCatalogItem[]>([]);
   const [catalogLoading, setCatalogLoading] = useState<boolean>(true);
   const [starting, setStarting] = useState<boolean>(false);
-  const [session, setSession] = useState<ChapterQuizSession | null>(null);
+  const [session, setSession] = useState<ChapterQuizSession | null>(initialSession || null);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
   const [answerResults, setAnswerResults] = useState<Record<string, ChapterQuizAnswerResult>>({});
@@ -174,7 +177,19 @@ export const QuizModeView: React.FC<QuizModeViewProps> = ({ initialExamSource, i
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (initialSession) {
+      setSession(initialSession);
+      setCurrentIndex(0);
+      setDraftAnswers({});
+      setAnswerResults({});
+      setSelectedAnswer('');
+      setShowSummary(false);
+      setError(null);
+      setCatalogLoading(false);
+      return;
+    }
     let cancelled = false;
+    setSession(null);
     setCatalogLoading(true);
     setChapterSlug('');
     setError(null);
@@ -196,7 +211,7 @@ export const QuizModeView: React.FC<QuizModeViewProps> = ({ initialExamSource, i
         if (!cancelled) setCatalogLoading(false);
       });
     return () => { cancelled = true; };
-  }, [examSource, subject]);
+  }, [examSource, subject, initialSession, initialSubject]);
 
   useEffect(() => {
     if (!session) return;
@@ -272,6 +287,10 @@ export const QuizModeView: React.FC<QuizModeViewProps> = ({ initialExamSource, i
   };
 
   const startAnotherQuiz = () => {
+    if (session?.backlogMode && onExitBacklog) {
+      onExitBacklog();
+      return;
+    }
     setSession(null);
     setAnswerResults({});
     setDraftAnswers({});
@@ -311,6 +330,11 @@ export const QuizModeView: React.FC<QuizModeViewProps> = ({ initialExamSource, i
               <span className="font-bold text-slate-800">{checkedCount ? Math.round((correctCount / checkedCount) * 100) : 0}% accuracy on checked answers</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-lime-500 transition-all" style={{ width: `${progress}%` }} /></div>
+            {session.backlogMode && <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-xs leading-5 text-indigo-950">
+              {session.backlogMode === 'study'
+                ? 'Your answers have been submitted against this NCERT study block. The database marks the block complete only when its assigned graded-question target has been reached; return to the plan to check the saved task state.'
+                : `This is a server-owned mastery attempt${session.masteryThreshold ? ` with a ${session.masteryThreshold}% pass threshold` : ''}. The chapter is marked mastered only after the full check is graded and the database gate confirms the pass. Refresh the plan to verify the outcome.`}
+            </div>}
             {incorrectCount > 0 && (
               <p className="mb-5 rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-xs font-semibold leading-5 text-rose-800">
                 {incorrectCount} {incorrectCount === 1 ? 'incorrect answer has' : 'incorrect answers have'} been saved to Mistake Revision. Your first spaced review is scheduled for tomorrow.
@@ -319,7 +343,7 @@ export const QuizModeView: React.FC<QuizModeViewProps> = ({ initialExamSource, i
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               <button onClick={() => setShowSummary(false)} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><ArrowLeft className="h-4 w-4" /> Review questions</button>
               {unansweredCount > 0 && <button onClick={() => { const next = session.questions.findIndex((q) => !answerResults[q.id]); setShowSummary(false); if (next >= 0) goToQuestion(next); }} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-lime-400 px-5 py-3 text-sm font-black text-slate-950 transition hover:bg-lime-300">Continue unanswered <ArrowRight className="h-4 w-4" /></button>}
-              <button onClick={startAnotherQuiz} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white transition hover:bg-slate-800"><RotateCcw className="h-4 w-4" /> New quiz</button>
+              <button onClick={startAnotherQuiz} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white transition hover:bg-slate-800"><RotateCcw className="h-4 w-4" /> {session.backlogMode ? 'Return to plan' : 'New quiz'}</button>
             </div>
           </div>
         </div>
@@ -331,7 +355,7 @@ export const QuizModeView: React.FC<QuizModeViewProps> = ({ initialExamSource, i
     return (
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-9">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <button type="button" onClick={startAnotherQuiz} className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-slate-950"><ArrowLeft className="h-4 w-4" /> Quiz setup</button>
+          <button type="button" onClick={startAnotherQuiz} className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-slate-950"><ArrowLeft className="h-4 w-4" /> {session.backlogMode ? 'Return to plan' : 'Quiz setup'}</button>
           <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-600 shadow-sm"><LockKeyhole className="h-3.5 w-3.5 text-lime-600" /> Answers checked securely</div>
         </div>
 
@@ -376,6 +400,8 @@ export const QuizModeView: React.FC<QuizModeViewProps> = ({ initialExamSource, i
                 />
               </div>
               {standaloneImages.length > 0 && <div className="mb-7 space-y-3">{standaloneImages.map((image, index) => <QuestionImage key={`${currentQuestion.id}-image-${index}`} image={image} questionCode={currentQuestion.question_code} alt={`Visual for ${currentQuestion.question_code}`} />)}</div>}
+
+              <div className="mb-6 border-b border-slate-100 pb-4"><ShareQuestionButton questionId={currentQuestion.id} questionCode={currentQuestion.question_code} /></div>
 
               <div className="space-y-3">
                 <div className="mb-2 flex items-center justify-between"><h2 className="text-[11px] font-black uppercase tracking-[0.18em] text-slate-400">{isNumeric ? 'Enter your answer' : 'Choose one answer'}</h2>{currentResult && <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500"><LockKeyhole className="h-3 w-3" /> Submitted</span>}</div>
